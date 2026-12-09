@@ -70,6 +70,13 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
+        <!-- Whisper AI speech-to-text runs in its own process (":stt"): if it ever runs out of
+             memory or crashes, the recorder in the main process keeps listening. -->
+        <service
+            android:name=".transcription.WhisperService"
+            android:exported="false"
+            android:process=":stt" />
+
         <!-- Runs after a phone restart, and after the app updates itself. -->
         <receiver
             android:name=".boot.BootReceiver"

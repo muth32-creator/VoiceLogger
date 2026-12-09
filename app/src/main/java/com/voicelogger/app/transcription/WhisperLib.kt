@@ -42,6 +42,9 @@ object WhisperLib {
     @JvmStatic external fun nativeSystemInfo(): ByteArray
 }
 
+/** The model file could not be loaded (damaged or incomplete download). */
+class WhisperModelException(message: String) : Exception(message)
+
 /** One piece of recognised text with times relative to the audio that was passed in. */
 data class WhisperSegment(val startMs: Long, val endMs: Long, val text: String)
 
@@ -52,7 +55,7 @@ class WhisperContext(modelPath: String) : Closeable {
     init {
         check(WhisperLib.load()) { "The Whisper engine is not available on this phone" }
         ptr = WhisperLib.nativeInit(modelPath)
-        check(ptr != 0L) { "Could not load the Whisper model (file damaged? download it again)" }
+        if (ptr == 0L) throw WhisperModelException("Could not load the Whisper model (the file is damaged)")
     }
 
     /** Language whisper detected for the last piece, e.g. "en" or "ta". */

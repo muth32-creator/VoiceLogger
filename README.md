@@ -115,7 +115,8 @@ It writes real sentences with punctuation and capital letters, understands Engli
 
 How it works: the voice detector (Silero) first cuts out only the parts with speech, packs them into pieces of up to
 28 seconds, and Whisper writes them down. Every line still gets the real clock time it was spoken. Long recordings
-continue where they stopped if Android pauses the job.
+continue where they stopped if Android pauses the job. Whisper runs in its own process, so even if the phone runs
+short of memory during transcription, the recorder keeps listening.
 
 **Phones:** Whisper needs a 64-bit phone from about 2018 or newer (processor with the ARMv8.2 "dot product" feature:
 Snapdragon 845+, most Dimensity/Helio G-series, Exynos 9820+, Tensor, Kirin 980+…). On older phones the option is greyed
@@ -377,6 +378,8 @@ VoiceLogger/
         │       │   ├── WhisperPipeline.kt      Speech parts → Whisper → lines with real times (plain Kotlin)
         │       │   ├── SpeechBatcher.kt        Packs only the speech into ≤ 28 s pieces, remembers where it came from
         │       │   ├── WhisperTranscriber.kt   Decodes the .m4a, runs Silero + the pipeline
+        │       │   ├── WhisperService.kt       Runs Whisper in its own process (":stt")
+        │       │   ├── WhisperClient.kt        Lets the background job talk to that process
         │       │   ├── SpeechModels.kt         Vosk model list, download, import .zip, bundled assets
         │       │   ├── VoskTranscriber.kt      Vosk speech-to-text with word times
         │       │   ├── LineGrouper.kt          Words → timed lines

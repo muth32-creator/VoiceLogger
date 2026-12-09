@@ -93,6 +93,7 @@ android {
     packaging {
         jniLibs {
             // Vosk loads its native library through JNA, which needs it unpacked on disk.
+            // (WhisperModels.isSupported also checks the unpacked Whisper engine file.)
             useLegacyPackaging = true
             pickFirsts += "**/libc++_shared.so"
         }

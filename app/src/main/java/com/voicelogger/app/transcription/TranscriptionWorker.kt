@@ -17,9 +17,6 @@ import com.voicelogger.app.storage.TranscriptLine
 import com.voicelogger.app.storage.TranscriptStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -35,38 +32,22 @@ import java.io.File
  */
 class TranscriptionWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
-    override suspend fun doWork(): Result = coroutineScope {
-        val id = inputData.getString(KEY_ID) ?: return@coroutineScope Result.success()
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val id = inputData.getString(KEY_ID) ?: return@withContext Result.success()
         val force = inputData.getBoolean(KEY_FORCE, false)
-
-        // If Android stops this job, tell Whisper to stop right away instead of
-        // finishing the current 30-second piece first.
-        val stopWatcher = launch {
-            try {
-                awaitCancellation()
-            } finally {
-                if (isStopped) WhisperLib.requestAbort()
-            }
-        }
         try {
-            withContext(Dispatchers.IO) {
-                try {
-                    // Only one recording is transcribed at a time (the AI models are big).
-                    synchronized(ENGINE_LOCK) { transcribe(id, force) }
-                } catch (t: Throwable) {
-                    if (t is CancellationException) throw t
-                    // Stopped by Android in the middle: not a real failure, continue later.
-                    if (isStopped) return@withContext Result.retry()
-                    Log.e(TAG, "Transcription of $id failed", t)
-                    SessionIndex.get(applicationContext)
-                        .update(id) { it.copy(status = TranscriptStatus.FAILED, error = t.message ?: t.javaClass.simpleName) }
-                        ?.let { TextFiles.writeTranscript(applicationContext, it) }
-                    // Never return failure(): it would also cancel the recordings queued after this one.
-                    Result.success()
-                }
-            }
-        } finally {
-            stopWatcher.cancel()
+            // Only one recording is transcribed at a time (the AI models are big).
+            synchronized(ENGINE_LOCK) { transcribe(id, force) }
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            // Stopped by Android in the middle: not a real failure, continue later.
+            if (isStopped) return@withContext Result.retry()
+            Log.e(TAG, "Transcription of $id failed", t)
+            SessionIndex.get(applicationContext)
+                .update(id) { it.copy(status = TranscriptStatus.FAILED, error = t.message ?: t.javaClass.simpleName) }
+                ?.let { TextFiles.writeTranscript(applicationContext, it) }
+            // Never return failure(): it would also cancel the recordings queued after this one.
+            Result.success()
         }
     }
 
@@ -112,17 +93,44 @@ class TranscriptionWorker(context: Context, params: WorkerParameters) : Coroutin
                 return Result.success()
             }
             index.update(id) { it.copy(status = TranscriptStatus.RUNNING, error = null) }
-            withBackgroundPriority {
-                WhisperTranscriber(context, WhisperModels.file(context, whisperKey.model)).use { t ->
-                    t.transcribe(
-                        audio = audio,
-                        startSample = checkpoint.samplesDone,
-                        language = whisperKey.language,
-                        translate = whisperKey.translate,
-                        onLines = onLines,
-                        isCancelled = { isStopped },
+            try {
+                // Whisper runs in its own process (WhisperService), so the recorder is safe.
+                WhisperClient(context).transcribe(
+                    audio = audio,
+                    model = WhisperModels.file(context, whisperKey.model),
+                    startSample = checkpoint.samplesDone,
+                    language = whisperKey.language,
+                    translate = whisperKey.translate,
+                    onLines = onLines,
+                    isCancelled = { isStopped },
+                )
+            } catch (e: WhisperClient.ModelBroken) {
+                // Damaged download: delete it so Settings offers the download again.
+                WhisperModels.remove(context, whisperKey.model)
+                checkpoint.delete()
+                index.update(id) {
+                    it.copy(
+                        status = TranscriptStatus.NO_MODEL,
+                        progress = 0,
+                        error = "The downloaded model was damaged and has been deleted. Download it again in Settings.",
                     )
-                }
+                }?.let { TextFiles.writeTranscript(context, it) }
+                return Result.success()
+            } catch (e: WhisperClient.EngineStopped) {
+                if (isStopped) return Result.retry()
+                checkpoint.crashes++
+                checkpoint.save()
+                if (checkpoint.crashes < 3) return Result.retry()
+                checkpoint.delete()
+                index.update(id) {
+                    it.copy(
+                        status = TranscriptStatus.FAILED,
+                        error = "Whisper AI stopped 3 times on this recording. The phone probably doesn't have enough " +
+                            "free memory for the ${WhisperModels.byId(whisperKey.model).label} model. Choose a smaller " +
+                            "model in Settings › Speech-to-text, then tap Try again.",
+                    )
+                }?.let { TextFiles.writeTranscript(context, it) }
+                return Result.success()
             }
         } else {
             // ── Vosk ──
@@ -182,11 +190,14 @@ class TranscriptionWorker(context: Context, params: WorkerParameters) : Coroutin
         private val language: String,
         var samplesDone: Long,
         val lines: MutableList<TranscriptLine>,
+        /** How often the Whisper process stopped unexpectedly on this recording. */
+        var crashes: Int = 0,
     ) {
         fun save() {
             val json = JSONObject()
                 .put("language", language)
                 .put("samplesDone", samplesDone)
+                .put("crashes", crashes)
                 .put("lines", JSONArray().apply {
                     lines.forEach { put(JSONObject().put("o", it.offsetMs).put("e", it.endMs).put("t", it.text)) }
                 })
@@ -212,7 +223,7 @@ class TranscriptionWorker(context: Context, params: WorkerParameters) : Coroutin
                                 val l = arr.getJSONObject(i)
                                 TranscriptLine(l.getLong("o"), l.getLong("e"), l.getString("t"))
                             }.toMutableList()
-                            return Checkpoint(f, language, json.optLong("samplesDone", 0), lines)
+                            return Checkpoint(f, language, json.optLong("samplesDone", 0), lines, json.optInt("crashes", 0))
                         }
                     } catch (_: Exception) {
                     }

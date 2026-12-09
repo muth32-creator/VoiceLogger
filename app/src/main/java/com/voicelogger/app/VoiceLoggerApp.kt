@@ -1,6 +1,7 @@
 package com.voicelogger.app
 
 import android.app.Application
+import android.os.Build
 import com.voicelogger.app.core.Notifications
 import com.voicelogger.app.storage.SessionIndex
 import com.voicelogger.app.storage.StorageGuard
@@ -10,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import java.io.File
 
 /**
  * Runs once when the app process starts (before any screen or service).
@@ -21,6 +23,8 @@ class VoiceLoggerApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // The Whisper AI process (":stt", WhisperService) needs none of the start-up work.
+        if (!isMainProcess()) return
         Notifications.createChannels(this)
         appScope.launch(Dispatchers.IO) {
             SessionIndex.get(this@VoiceLoggerApp).dropMissingFiles()
@@ -31,5 +35,18 @@ class VoiceLoggerApp : Application() {
             WhisperModels.cleanUpOldPartials(this@VoiceLoggerApp)
             StorageGuard.refresh(this@VoiceLoggerApp)
         }
+    }
+
+    private fun isMainProcess(): Boolean {
+        val name = if (Build.VERSION.SDK_INT >= 28) {
+            getProcessName()
+        } else {
+            try {
+                File("/proc/self/cmdline").readText().substringBefore('\u0000').trim()
+            } catch (e: Exception) {
+                packageName
+            }
+        }
+        return name == packageName
     }
 }

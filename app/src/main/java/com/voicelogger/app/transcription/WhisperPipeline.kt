@@ -79,8 +79,7 @@ class WhisperPipeline(
         val lines = segments
             .filterNot { WhisperContext.isJunk(it.text) }
             .map { seg ->
-                val start = batch.toOriginal(seg.startMs * sampleRate / 1000)
-                val end = batch.toOriginal(seg.endMs * sampleRate / 1000).coerceAtLeast(start)
+                val (start, end) = batch.spanToOriginal(seg.startMs * sampleRate / 1000, seg.endMs * sampleRate / 1000)
                 TranscriptLine(start * 1000 / sampleRate, end * 1000 / sampleRate, seg.text)
             }
         // Whisper was stopped half-way (Android ended the job): don't save a half result.

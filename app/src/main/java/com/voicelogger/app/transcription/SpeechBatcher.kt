@@ -9,7 +9,7 @@ import java.util.Arrays
  * silences. So instead of feeding it the whole recording, this class:
  *   1. keeps only the parts where the voice detector hears speech (plus a little
  *      padding before and after),
- *   2. packs those speech parts, separated by 0.2 s of silence, into pieces of up to
+ *   2. packs those speech parts, separated by 0.5 s of silence, into pieces of up to
  *      ~28 s, and
  *   3. remembers where every part came from, so each recognised sentence can be
  *      given the exact time it was spoken in the original recording.
@@ -18,8 +18,10 @@ import java.util.Arrays
  */
 class SpeechBatcher(
     private val onBatch: (Batch) -> Unit,
-    sampleRate: Int = 16_000,
+    private val sampleRate: Int = 16_000,
     maxBatchSeconds: Double = 28.0,
+    /** Silence put between two speech parts inside one piece. */
+    gapSeconds: Double = 0.5,
     private val startThreshold: Float = 0.45f,
     private val keepThreshold: Float = 0.25f,
     /** Frames of audio kept before and after each speech part (10 × 32 ms ≈ 0.3 s). */
@@ -31,7 +33,12 @@ class SpeechBatcher(
     /** One speech part inside a batch. Positions are in samples. */
     class Part(val batchStart: Int, val originalStart: Long, val length: Int)
 
-    class Batch(val samples: FloatArray, val parts: List<Part>, val processedUpTo: Long) {
+    class Batch(
+        val samples: FloatArray,
+        val parts: List<Part>,
+        val processedUpTo: Long,
+        private val sampleRate: Int = 16_000,
+    ) {
         /** Converts a position inside this batch into the position in the original recording. */
         fun toOriginal(batchSample: Long): Long {
             for (p in parts) {
@@ -41,10 +48,44 @@ class SpeechBatcher(
             val last = parts.last()
             return last.originalStart + last.length
         }
+
+        /** Like [toOriginal], but a position in a gap belongs to the end of the part before it. */
+        fun endToOriginal(batchSample: Long): Long {
+            var previousEnd = parts.first().originalStart
+            for (p in parts) {
+                if (batchSample <= p.batchStart) return previousEnd
+                if (batchSample <= p.batchStart + p.length) return p.originalStart + (batchSample - p.batchStart)
+                previousEnd = p.originalStart + p.length
+            }
+            return previousEnd
+        }
+
+        /**
+         * Converts a recognised sentence [start]…[end] (positions in this batch) into
+         * positions in the original recording.
+         *
+         * Whisper often lets a sentence "start" right where the previous one ended, which
+         * can be in the quiet padding at the end of the previous speech part. So the
+         * sentence is moved to the first part that really holds a good piece of it.
+         */
+        fun spanToOriginal(start: Long, end: Long): Pair<Long, Long> {
+            val e = maxOf(start, end)
+            val minOverlap = minOf(sampleRate / 2L, (e - start) / 2)
+            var s = start
+            for (p in parts) {
+                val overlap = minOf(e, p.batchStart + p.length.toLong()) - maxOf(start, p.batchStart.toLong())
+                if (overlap > 0 && overlap >= minOverlap) {
+                    s = maxOf(start, p.batchStart.toLong())
+                    break
+                }
+            }
+            val originalStart = toOriginal(s)
+            return originalStart to endToOriginal(e).coerceAtLeast(originalStart)
+        }
     }
 
     private val maxBatch = (maxBatchSeconds * sampleRate).toInt()
-    private val gapSamples = sampleRate / 5
+    private val gapSamples = (gapSeconds * sampleRate).toInt()
 
     private val batch = FloatArray(maxBatch)
     private var batchLen = 0
@@ -146,7 +187,7 @@ class SpeechBatcher(
 
     private fun flush(processedUpTo: Long) {
         if (batchLen == 0) return
-        val b = Batch(batch.copyOf(batchLen), ArrayList(parts), processedUpTo)
+        val b = Batch(batch.copyOf(batchLen), ArrayList(parts), processedUpTo, sampleRate)
         batchLen = 0
         parts.clear()
         onBatch(b)

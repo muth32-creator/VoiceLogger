@@ -60,10 +60,10 @@ class SpeechBatcherTest {
         val batch = batches[0]
         assertEquals(2, batch.parts.size)
         val second = batch.parts[1]
-        val gap = 16_000 / 5
+        val gap = 16_000 / 2 // 0.5 s
         assertEquals(70 * frame + gap, second.batchStart)
         assertEquals(390L * frame, second.originalStart)
-        // The 0.2 s gap is silent.
+        // The 0.5 s gap is silent.
         for (i in 70 * frame until 70 * frame + gap) assertEquals(0f, batch.samples[i])
         assertEquals(390f, batch.samples[second.batchStart])
         // A time inside the gap belongs to the start of the next part.
@@ -135,5 +135,49 @@ class SpeechBatcherTest {
         val part = batches.single().parts.single()
         assertEquals(90L * frame, part.originalStart)
         assertEquals((150 - 90 + 1) * frame, part.length) // up to 10 frames after frame 140
+    }
+    /** Two parts: 0…10 s of the batch came from 100 s, 10.5…20.5 s came from 500 s. */
+    private fun twoPartBatch(): SpeechBatcher.Batch {
+        val sr = 16_000
+        val parts = listOf(
+            SpeechBatcher.Part(batchStart = 0, originalStart = 100L * sr, length = 10 * sr),
+            SpeechBatcher.Part(batchStart = 10 * sr + sr / 2, originalStart = 500L * sr, length = 10 * sr),
+        )
+        return SpeechBatcher.Batch(FloatArray(parts.last().batchStart + parts.last().length), parts, 0L)
+    }
+
+    @Test
+    fun sentenceInsideOnePartKeepsItsTimes() {
+        val b = twoPartBatch()
+        val sr = 16_000L
+        assertEquals((102 * sr) to (105 * sr), b.spanToOriginal(2 * sr, 5 * sr))
+    }
+
+    @Test
+    fun sentenceStartingInTheTailOfThePreviousPartMovesToItsRealStart() {
+        // Whisper says: starts at 9.8 s (end of part 1), ends at 18 s (inside part 2).
+        val b = twoPartBatch()
+        val sr = 16_000L
+        val (start, end) = b.spanToOriginal(98 * sr / 10, 18 * sr)
+        assertEquals(500 * sr, start)
+        assertEquals(500 * sr + (18 * sr - (10 * sr + sr / 2)), end)
+    }
+
+    @Test
+    fun sentenceEndingInTheGapEndsAtTheEndOfItsPart() {
+        val b = twoPartBatch()
+        val sr = 16_000L
+        val (start, end) = b.spanToOriginal(5 * sr, 10 * sr + sr / 4)
+        assertEquals(105 * sr, start)
+        assertEquals(110 * sr, end)
+    }
+
+    @Test
+    fun longSentenceOverTwoPartsStartsInTheFirst() {
+        // 3 s in part 1 and 5 s in part 2: it really starts in part 1.
+        val b = twoPartBatch()
+        val sr = 16_000L
+        val (start, _) = b.spanToOriginal(7 * sr, 16 * sr)
+        assertEquals(107 * sr, start)
     }
 }

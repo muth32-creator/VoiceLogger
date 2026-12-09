@@ -94,7 +94,10 @@ object WhisperModels {
                     .toSet()
                 val hasDotProd = "asimddp" in features
                 val hasFp16 = "fphp" in features || "asimdhp" in features
-                arm64 && hasDotProd && hasFp16 && WhisperLib.load()
+                // The engine itself is only loaded in the Whisper process (WhisperService);
+                // here we just check that it is part of this app.
+                val engine = File(context.applicationInfo.nativeLibraryDir, "libwhisper_jni.so")
+                arm64 && hasDotProd && hasFp16 && engine.exists()
             } catch (e: Exception) {
                 false
             }
