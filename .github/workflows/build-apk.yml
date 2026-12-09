@@ -62,7 +62,19 @@ jobs:
           WHISPER_WAV: ${{ github.workspace }}/build-host/_deps/whisper-src/samples/jfk.wav
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease testDebugUnitTest --stacktrace
+          set +e
+          ./gradlew assembleRelease testDebugUnitTest --stacktrace 2>&1 | tee build.log
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ $status -ne 0 ]; then
+            # A short internet hiccup while downloading libraries? Then simply try once more.
+            if grep -qiE "could not resolve|could not get|could not download|connection reset|timed out|status code 5[0-9][0-9]" build.log; then
+              echo "Download problem, trying again in 30 s"; sleep 30
+              ./gradlew assembleRelease testDebugUnitTest --stacktrace
+            else
+              exit $status
+            fi
+          fi
           cp app/build/outputs/apk/release/app-release.apk VoiceLogger.apk
           unzip -l VoiceLogger.apk | grep "lib/arm64-v8a/"
 
