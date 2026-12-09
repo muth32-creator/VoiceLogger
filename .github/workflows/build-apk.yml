@@ -34,11 +34,21 @@ jobs:
           ./gradlew assembleDebug --stacktrace
           cp app/build/outputs/apk/debug/app-debug.apk VoiceLogger.apk
 
+      - name: Write version.json (read by the app's "Check for updates")
+        run: |
+          python3 - <<'PY'
+          import json, subprocess, os
+          notes = subprocess.check_output(["git", "log", "-1", "--pretty=%B"], text=True).strip()
+          n = int(os.environ["GITHUB_RUN_NUMBER"])
+          json.dump({"versionCode": n, "versionName": f"1.0.{n}", "notes": notes}, open("version.json", "w"))
+          PY
+          cat version.json
+
       - name: Publish on the Releases page
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest VoiceLogger.apk \
+          gh release create latest VoiceLogger.apk version.json \
             --title "VoiceLogger (build ${{ github.run_number }})" \
             --notes "Tap VoiceLogger.apk on your phone to download and install it."

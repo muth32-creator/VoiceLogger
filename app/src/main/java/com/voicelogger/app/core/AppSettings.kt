@@ -25,6 +25,14 @@ data class Settings(
     val wasRunning: Boolean = false,
     /** Internal: the battery-optimisation explanation was shown once. */
     val batteryTipShown: Boolean = false,
+    /** Add the call recordings made by the phone's own dialer app. */
+    val importCallRecordings: Boolean = false,
+    /** Internal: only dialer recordings newer than this are imported. */
+    val callImportSinceMs: Long = 0L,
+    /** Experimental: keep the microphone on during calls (needs the accessibility switch). */
+    val recordCallsWithMic: Boolean = false,
+    /** Internal: when the app last checked GitHub for a new version. */
+    val lastUpdateCheckMs: Long = 0L,
 ) {
     /**
      * Converts the 0–100 sensitivity slider into the Silero probability threshold.
@@ -59,6 +67,10 @@ class AppSettings private constructor(context: Context) {
             .putBoolean("autoStartOnBoot", newValue.autoStartOnBoot)
             .putBoolean("wasRunning", newValue.wasRunning)
             .putBoolean("batteryTipShown", newValue.batteryTipShown)
+            .putBoolean("importCallRecordings", newValue.importCallRecordings)
+            .putLong("callImportSinceMs", newValue.callImportSinceMs)
+            .putBoolean("recordCallsWithMic", newValue.recordCallsWithMic)
+            .putLong("lastUpdateCheckMs", newValue.lastUpdateCheckMs)
             .apply()
         state.value = newValue
     }
@@ -75,6 +87,10 @@ class AppSettings private constructor(context: Context) {
             autoStartOnBoot = prefs.getBoolean("autoStartOnBoot", d.autoStartOnBoot),
             wasRunning = prefs.getBoolean("wasRunning", d.wasRunning),
             batteryTipShown = prefs.getBoolean("batteryTipShown", d.batteryTipShown),
+            importCallRecordings = prefs.getBoolean("importCallRecordings", d.importCallRecordings),
+            callImportSinceMs = prefs.getLong("callImportSinceMs", d.callImportSinceMs),
+            recordCallsWithMic = prefs.getBoolean("recordCallsWithMic", d.recordCallsWithMic),
+            lastUpdateCheckMs = prefs.getLong("lastUpdateCheckMs", d.lastUpdateCheckMs),
         )
     }
 

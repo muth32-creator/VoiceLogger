@@ -9,6 +9,9 @@ Every conversation becomes **one .m4a file** plus a **.txt transcript with the r
 - Speech-to-text: **Vosk**, fully offline, runs in the background (WorkManager)
 - Min Android 8.0 (API 26), targets Android 17 (API 37)
 
+**Install on your phone:** open <https://github.com/muth32-creator/VoiceLogger/releases/download/latest/VoiceLogger.apk>
+on the phone, tap the file, then **Install**. Later versions arrive inside the app (Settings › Updates & feedback).
+
 ---
 
 ## Contents
@@ -233,6 +236,31 @@ the limit higher than your free space.
 | Keep at least this much free | 500 MB | Below this, you get a warning |
 | Auto-delete oldest recordings | ON | Deletes the oldest recordings until enough space is free (never the newest) |
 | Resume after phone restart | OFF | After a reboot, shows a notification; one tap resumes listening |
+
+## Phone calls
+
+Android has blocked ordinary apps from recording call audio since Android 10, so VoiceLogger offers two ways (Settings › Phone calls):
+
+1. **Add calls recorded by your Phone app (recommended).** Turn on call recording in your phone's own dialer
+   (Samsung, Xiaomi/Redmi/POCO, OnePlus, Realme, Oppo, Vivo/iQOO and others have it). Then switch this option on
+   and allow "Music and audio". VoiceLogger copies each new call recording into `Documents/VoiceLogger/<day>/` as
+   `2026-12-09_07-39-15_call.m4a` (real start time), writes the transcript and the daily-log line, and shows it with a 📞 label.
+   It checks 15 s after every call and whenever you open the app. *(Google's own Phone app keeps its recordings
+   private, so they can't be added.)*
+2. **Record calls with the microphone (experimental).** For phones without a built-in recorder. VoiceLogger keeps the
+   microphone on during calls instead of pausing, and the whole call becomes one file. It needs the accessibility
+   switch "VoiceLogger call recording" (if it is greyed out: App info › ⋮ › **Allow restricted settings** first).
+   Usually only your own voice is captured unless the speaker is on, and some phones give silence.
+
+Recording a call without telling the other person can be illegal where you live.
+
+## Updates & feedback
+
+- **Updates:** every change to the code on GitHub builds a new APK automatically. The app checks every 6 hours
+  (or tap **Settings › Updates & feedback › Check for updates**), shows "Update available" on Home, downloads it and opens
+  Android's installer. The first time, allow "Install unknown apps" for VoiceLogger. Recordings and settings are kept.
+- **Problems and ideas:** **Report problem** / **Suggest idea** open a GitHub form already filled in with your phone and app version.
+  Submit it, then ask Claude "check my VoiceLogger issues"; the fix comes back as an update.
 
 ## 11. Limitations (please read)
 

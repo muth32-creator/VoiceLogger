@@ -24,6 +24,8 @@ data class PendingSession(
     val voiceStartWallMs: Long,
     /** How many samples to keep. -1 = unknown (app crashed mid-session) → keep everything. */
     val keepSamples: Long,
+    /** True if this audio was recorded during a phone call. */
+    val isCall: Boolean = false,
 ) {
     /** The chunk files in recording order. */
     fun chunkFiles(): List<File> =
@@ -44,8 +46,15 @@ data class PendingSession(
         private const val META = "meta.properties"
         private const val SAVED_MARKER = "saved.marker"
 
-        fun writeMeta(dir: File, audioStartWallMs: Long, voiceStartWallMs: Long, keepSamples: Long) {
+        fun writeMeta(
+            dir: File,
+            audioStartWallMs: Long,
+            voiceStartWallMs: Long,
+            keepSamples: Long,
+            isCall: Boolean = false,
+        ) {
             val p = Properties()
+            p["isCall"] = isCall.toString()
             p["audioStartWallMs"] = audioStartWallMs.toString()
             p["voiceStartWallMs"] = voiceStartWallMs.toString()
             p["keepSamples"] = keepSamples.toString()
@@ -64,6 +73,7 @@ data class PendingSession(
                     audioStartWallMs = p.getProperty("audioStartWallMs").toLong(),
                     voiceStartWallMs = p.getProperty("voiceStartWallMs").toLong(),
                     keepSamples = p.getProperty("keepSamples", "-1").toLong(),
+                    isCall = p.getProperty("isCall", "false").toBoolean(),
                 )
             } catch (e: Exception) {
                 null

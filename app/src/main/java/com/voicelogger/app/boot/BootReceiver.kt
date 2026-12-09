@@ -9,8 +9,9 @@ import com.voicelogger.app.core.Notifications
 import com.voicelogger.app.recorder.RecorderService
 
 /**
- * Runs after the phone restarts (only does something if "Auto-start after reboot"
- * is ON in Settings and the recorder was running before).
+ * Runs after the phone restarts (only does something if "Resume after phone restart"
+ * is ON in Settings and the recorder was running before), and after VoiceLogger has
+ * updated itself (if it was listening before the update).
  *
  * • Android 8–10: listening restarts automatically.
  * • Android 11 and newer: Android does not allow an app to switch the microphone on
@@ -20,10 +21,13 @@ import com.voicelogger.app.recorder.RecorderService
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
-        if (action != Intent.ACTION_BOOT_COMPLETED && action != "android.intent.action.QUICKBOOT_POWERON") return
-
         val settings = AppSettings.get(context).current
-        if (!settings.autoStartOnBoot || !settings.wasRunning) return
+        when (action) {
+            Intent.ACTION_MY_PACKAGE_REPLACED -> if (!settings.wasRunning) return
+            Intent.ACTION_BOOT_COMPLETED, "android.intent.action.QUICKBOOT_POWERON" ->
+                if (!settings.autoStartOnBoot || !settings.wasRunning) return
+            else -> return
+        }
 
         if (Build.VERSION.SDK_INT >= 30) {
             Notifications.resumePrompt(context)

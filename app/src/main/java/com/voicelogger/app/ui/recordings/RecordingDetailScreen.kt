@@ -94,7 +94,8 @@ fun RecordingDetailScreen(
                     Column {
                         Text(Formats.longDate(record.voiceStartMs), style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "${Formats.clock(record.voiceStartMs)} – ${Formats.clock(record.endMs)}",
+                            (if (record.isCall) "Phone call" + (record.title?.let { " · $it" } ?: "") + " · " else "") +
+                                "${Formats.clock(record.voiceStartMs)} – ${Formats.clock(record.endMs)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

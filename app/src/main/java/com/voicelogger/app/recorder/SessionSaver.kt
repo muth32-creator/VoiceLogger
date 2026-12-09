@@ -93,7 +93,7 @@ class SessionSaver private constructor(private val app: Context) {
         val voiceStartMs = session.voiceStartWallMs.coerceAtLeast(session.audioStartWallMs)
 
         // File names = the real clock time the voice started.
-        val baseId = Formats.fileId(voiceStartMs)
+        val baseId = Formats.fileId(voiceStartMs) + if (session.isCall) "_call" else ""
         val dayDir = StoragePaths.dayFolder(app, Formats.day(voiceStartMs))
         var id = baseId
         var n = 2
@@ -149,6 +149,8 @@ class SessionSaver private constructor(private val app: Context) {
             sizeBytes = audioFile.length(),
             language = settings.language,
             status = TranscriptStatus.PENDING,
+            kind = if (session.isCall) SessionRecord.KIND_CALL else SessionRecord.KIND_VOICE,
+            title = if (session.isCall) "recorded with the microphone" else null,
         )
         index.put(record)
         TextFiles.writeTranscript(app, record)

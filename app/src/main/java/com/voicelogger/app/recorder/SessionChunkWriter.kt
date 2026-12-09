@@ -29,6 +29,12 @@ class SessionChunkWriter(
     private var audioStartWallMs = 0L
     private var voiceStartWallMs = 0L
 
+    /** Sessions opened while this is true are marked as phone calls. */
+    @Volatile
+    var markAsCall: Boolean = false
+
+    private var currentIsCall = false
+
     /** The folder of the session being written right now (null when idle). */
     val activeDir: File? get() = dir
 
@@ -47,8 +53,9 @@ class SessionChunkWriter(
 
         this.audioStartWallMs = audioStartWallMs
         this.voiceStartWallMs = voiceStartWallMs
+        currentIsCall = markAsCall
         // keepSamples = -1 means "unknown yet"; if the app crashes now, everything is kept.
-        PendingSession.writeMeta(d, audioStartWallMs, voiceStartWallMs, keepSamples = -1)
+        PendingSession.writeMeta(d, audioStartWallMs, voiceStartWallMs, keepSamples = -1, isCall = currentIsCall)
         dir = d
         chunkIndex = 0
         openNextChunk()
@@ -86,11 +93,11 @@ class SessionChunkWriter(
         closeStream()
         dir = null
         try {
-            PendingSession.writeMeta(d, audioStartWallMs, voiceStartWallMs, keepSamples)
+            PendingSession.writeMeta(d, audioStartWallMs, voiceStartWallMs, keepSamples, currentIsCall)
         } catch (e: IOException) {
             lastError = "Could not finish session: ${e.message}"
         }
-        onSessionReady(PendingSession(d, audioStartWallMs, voiceStartWallMs, keepSamples))
+        onSessionReady(PendingSession(d, audioStartWallMs, voiceStartWallMs, keepSamples, currentIsCall))
     }
 
     private fun openNextChunk() {

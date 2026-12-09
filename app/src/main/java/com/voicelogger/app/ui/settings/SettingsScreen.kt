@@ -77,7 +77,12 @@ class SettingsActions(
 )
 
 @Composable
-fun SettingsScreen(state: SettingsUiState, actions: SettingsActions) {
+fun SettingsScreen(
+    state: SettingsUiState,
+    actions: SettingsActions,
+    calls: CallsUpdatesState,
+    callActions: CallsUpdatesActions,
+) {
     val s = state.settings
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -178,6 +183,10 @@ fun SettingsScreen(state: SettingsUiState, actions: SettingsActions) {
             }
         }
 
+        // ── Phone calls ──
+        item { SectionLabel("Phone calls") }
+        item { PhoneCallsCard(calls, callActions) }
+
         // ── Storage ──
         item { SectionLabel("Storage") }
         item {
@@ -262,6 +271,10 @@ fun SettingsScreen(state: SettingsUiState, actions: SettingsActions) {
                 }
             }
         }
+
+        // ── Updates & feedback ──
+        item { SectionLabel("Updates & feedback") }
+        item { UpdatesCard(calls, callActions) }
 
         // ── About ──
         item { SectionLabel("About") }

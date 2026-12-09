@@ -3,4 +3,6 @@
 <paths>
     <external-path name="documents" path="Documents/" />
     <external-files-path name="app_files" path="." />
+    <!-- Downloaded app updates (handed to Android's installer). -->
+    <cache-path name="updates" path="updates/" />
 </paths>

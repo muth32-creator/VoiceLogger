@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.SdStorage
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.Icon
@@ -70,6 +71,8 @@ data class HomeState(
     val notificationsAllowed: Boolean,
     val batteryUnrestricted: Boolean,
     val micDenied: Boolean,
+    /** Version name of an available update, or null. */
+    val updateVersion: String? = null,
 )
 
 @Composable
@@ -81,6 +84,7 @@ fun HomeScreen(
     onOpenAppSettings: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenRecordings: () -> Unit,
+    onOpenUpdates: () -> Unit = {},
 ) {
     val status = state.status
     val running = status.isRunning
@@ -97,6 +101,19 @@ fun HomeScreen(
         item { Header() }
 
         item { HeroCard(status, onStartStop) }
+
+        state.updateVersion?.let { version ->
+            item {
+                Banner(
+                    icon = Icons.Rounded.SystemUpdate,
+                    title = "Update available: $version",
+                    text = "A new version of VoiceLogger is ready. It installs over this one and keeps your recordings.",
+                    color = MaterialTheme.colorScheme.primary,
+                    actionLabel = "See update",
+                    onAction = onOpenUpdates,
+                )
+            }
+        }
 
         if (state.micDenied && !running) {
             item {

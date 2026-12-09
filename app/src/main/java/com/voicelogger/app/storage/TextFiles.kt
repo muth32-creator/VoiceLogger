@@ -27,6 +27,9 @@ object TextFiles {
         append("Recording started: ").append(Formats.headerDateTime(record.voiceStartMs)).append('\n')
         append("Recording ended:   ").append(Formats.headerDateTime(record.endMs)).append('\n')
         append("Duration: ").append(Formats.durationLong(record.durationMs)).append('\n')
+        if (record.isCall) {
+            append("Type: Phone call").append(record.title?.let { " - $it" } ?: "").append('\n')
+        }
         append("----\n")
         when (record.status) {
             TranscriptStatus.PENDING, TranscriptStatus.RUNNING ->
@@ -80,11 +83,12 @@ object TextFiles {
                         "--------   --------   ---------------   ------------------------------\n"
                 )
             }
-            val line = "%-8s   %-8s   %-15s   %s\n".format(
+            val line = "%-8s   %-8s   %-15s   %s%s\n".format(
                 Formats.clock(record.voiceStartMs),
                 Formats.clock(record.endMs),
                 Formats.durationLong(record.durationMs),
                 File(record.audioPath).name,
+                if (record.isCall) "   [phone call${record.title?.let { ": $it" } ?: ""}]" else "",
             )
             log.appendText(line)
             StoragePaths.scan(context, log)

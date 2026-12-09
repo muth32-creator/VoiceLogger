@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.HourglassEmpty
@@ -65,7 +66,8 @@ fun RecordingsScreen(
     var toDelete by remember { mutableStateOf<SessionRecord?>(null) }
 
     val filtered = if (query.isBlank()) records else records.filter { r ->
-        r.lines.any { it.text.contains(query, ignoreCase = true) } || r.id.contains(query)
+        r.lines.any { it.text.contains(query, ignoreCase = true) } || r.id.contains(query) ||
+            (r.title?.contains(query, ignoreCase = true) ?: false)
     }
     // Newest first, grouped by day ("Today", "Yesterday", "Mon, 07 Dec 2026")
     val groups = filtered.groupBy { it.day }
@@ -201,6 +203,20 @@ private fun RecordingRow(
             }
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
+                if (record.isCall) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Call, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            "Phone call" + (record.title?.let { " · $it" } ?: ""),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Spacer(Modifier.height(2.dp))
+                }
                 TranscriptPreview(record)
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {

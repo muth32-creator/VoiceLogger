@@ -35,7 +35,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.voicelogger.app.VoiceLoggerApp
+import com.voicelogger.app.calls.CallAccessService
+import com.voicelogger.app.calls.CallImporter
 import com.voicelogger.app.core.AppSettings
+import com.voicelogger.app.core.Updater
 import com.voicelogger.app.recorder.RecorderService
 import com.voicelogger.app.recorder.RecorderStatus
 import com.voicelogger.app.storage.SessionIndex
@@ -48,6 +51,8 @@ import com.voicelogger.app.ui.home.HomeScreen
 import com.voicelogger.app.ui.home.HomeState
 import com.voicelogger.app.ui.recordings.RecordingDetailScreen
 import com.voicelogger.app.ui.recordings.RecordingsScreen
+import com.voicelogger.app.ui.settings.CallsUpdatesActions
+import com.voicelogger.app.ui.settings.CallsUpdatesState
 import com.voicelogger.app.ui.settings.SettingsActions
 import com.voicelogger.app.ui.settings.SettingsScreen
 import com.voicelogger.app.ui.settings.SettingsUiState
@@ -76,6 +81,8 @@ fun AppRoot(resumeRequest: Int) {
     val storage by StorageGuard.status.collectAsStateWithLifecycle()
     val installedModels by SpeechModels.installedCodes.collectAsStateWithLifecycle()
     val modelJobs by SpeechModels.jobStates.collectAsStateWithLifecycle()
+    val updateState by Updater.status.collectAsStateWithLifecycle()
+    val callScanResult by CallImporter.lastResult.collectAsStateWithLifecycle()
 
     var tab by rememberSaveable { mutableIntStateOf(TAB_HOME) }
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -93,6 +100,9 @@ fun AppRoot(resumeRequest: Int) {
     }
     var showBatteryDialog by remember { mutableStateOf(false) }
     var startAfterPermission by remember { mutableStateOf(false) }
+    var callPermission by remember { mutableStateOf(CallImporter.hasPermission(context)) }
+    var accessibilityOn by remember { mutableStateOf(CallAccessService.isEnabled(context)) }
+    var installNeedsPermission by remember { mutableStateOf(false) }
 
     fun refreshSystemState() {
         micGranted = SystemActions.micGranted(context)
@@ -103,6 +113,11 @@ fun AppRoot(resumeRequest: Int) {
         StorageGuard.refresh(context)
         SpeechModels.refreshInstalled(context)
         index.dropMissingFiles()
+        callPermission = CallImporter.hasPermission(context)
+        accessibilityOn = CallAccessService.isEnabled(context)
+        installNeedsPermission = !context.packageManager.canRequestPackageInstalls()
+        // New call recordings from the Phone app?
+        if (appSettings.current.importCallRecordings && callPermission) CallImporter.scheduleScan(context)
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refreshSystemState() }
 
@@ -132,6 +147,22 @@ fun AppRoot(resumeRequest: Int) {
 
     fun onStartStop() {
         if (status.isRunning) RecorderService.stop(context) else startListening()
+    }
+
+    // Quietly look for a new version when the app opens (at most every 6 hours).
+    LaunchedEffect(Unit) { Updater.check(context, app.appScope, auto = true) }
+
+    // Asked when "Add calls recorded by your Phone app" is switched on.
+    val callPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        callPermission = granted
+        if (granted) {
+            appSettings.update { it.copy(importCallRecordings = true, callImportSinceMs = System.currentTimeMillis()) }
+            CallImporter.scheduleScan(context)
+        } else {
+            appSettings.update { it.copy(importCallRecordings = false) }
+        }
     }
 
     // "Tap to resume listening" (after a reboot) opens the app with this request.
@@ -212,6 +243,7 @@ fun AppRoot(resumeRequest: Int) {
                             notificationsAllowed = notificationsGranted,
                             batteryUnrestricted = batteryOk,
                             micDenied = micAsked && !micGranted,
+                            updateVersion = (updateState as? Updater.State.Available)?.info?.versionName,
                         ),
                         onStartStop = ::onStartStop,
                         onFixBattery = { SystemActions.requestIgnoreBatteryOptimizations(context) },
@@ -219,6 +251,7 @@ fun AppRoot(resumeRequest: Int) {
                         onOpenAppSettings = { SystemActions.openAppSettings(context) },
                         onOpenSettings = { tab = TAB_SETTINGS },
                         onOpenRecordings = { tab = TAB_RECORDINGS },
+                        onOpenUpdates = { tab = TAB_SETTINGS },
                     )
 
                     TAB_RECORDINGS -> RecordingsScreen(
@@ -256,6 +289,44 @@ fun AppRoot(resumeRequest: Int) {
                             transcribeWaiting = { TranscriptionWorker.enqueueAllWaiting(context, settings.language) },
                             fixBattery = { SystemActions.requestIgnoreBatteryOptimizations(context) },
                             openPhoneMakerTips = { SystemActions.openUrl(context, "https://dontkillmyapp.com") },
+                        ),
+                        calls = CallsUpdatesState(
+                            importCalls = settings.importCallRecordings,
+                            callPermissionGranted = callPermission,
+                            callScanResult = callScanResult,
+                            micDuringCalls = settings.recordCallsWithMic,
+                            accessibilityEnabled = accessibilityOn,
+                            versionName = version,
+                            update = updateState,
+                            installNeedsPermission = installNeedsPermission,
+                        ),
+                        callActions = CallsUpdatesActions(
+                            setImportCalls = { on ->
+                                if (!on) {
+                                    appSettings.update { it.copy(importCallRecordings = false) }
+                                } else if (CallImporter.hasPermission(context)) {
+                                    appSettings.update {
+                                        it.copy(importCallRecordings = true, callImportSinceMs = System.currentTimeMillis())
+                                    }
+                                    CallImporter.scheduleScan(context)
+                                } else {
+                                    callPermissionLauncher.launch(CallImporter.permission())
+                                }
+                            },
+                            scanCallsNow = { CallImporter.scheduleScan(context) },
+                            setMicDuringCalls = { on ->
+                                appSettings.update { it.copy(recordCallsWithMic = on) }
+                                if (on && !CallAccessService.isEnabled(context)) {
+                                    SystemActions.openAccessibilitySettings(context)
+                                }
+                            },
+                            openAccessibilitySettings = { SystemActions.openAccessibilitySettings(context) },
+                            openAppInfo = { SystemActions.openAppSettings(context) },
+                            checkForUpdates = { Updater.check(context, app.appScope) },
+                            downloadUpdate = { info -> Updater.download(context, app.appScope, info) },
+                            installUpdate = { file -> installNeedsPermission = !Updater.install(context, file) },
+                            reportProblem = { SystemActions.openUrl(context, Updater.feedbackUrl(context, true)) },
+                            suggestIdea = { SystemActions.openUrl(context, Updater.feedbackUrl(context, false)) },
                         ),
                     )
                 }

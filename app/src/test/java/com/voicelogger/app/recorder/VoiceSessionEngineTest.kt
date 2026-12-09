@@ -103,6 +103,20 @@ class VoiceSessionEngineTest {
     }
 
     @Test
+    fun phoneCallStaysOneFileEvenWithLongSilence() {
+        silence(3.0)
+        engine.holdOpen = true // a recorded call is active
+        speech(5.0)
+        silence(60.0)
+        speech(5.0)
+        assertEquals(0, sink.sessions.count { it.keptSamples >= 0 }) // not saved yet
+        engine.holdOpen = false
+        engine.finishNow(VoiceSessionEngine.EndReason.PHONE_CALL)
+        assertEquals(1, sink.sessions.size)
+        assertEquals(72.0, sink.sessions[0].keptSeconds, 0.5) // 2 s pre-roll + 5 + 60 + 5 (call ended right away)
+    }
+
+    @Test
     fun stopButtonSavesTheCurrentConversation() {
         silence(3.0)
         speech(4.0)

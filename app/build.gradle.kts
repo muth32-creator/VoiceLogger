@@ -11,8 +11,11 @@ android {
         applicationId = "com.voicelogger.app"
         minSdk = 26      // Android 8.0
         targetSdk = 37   // Android 17 (latest)
-        versionCode = 1
-        versionName = "1.0"
+        // On GitHub every build gets the next number automatically (1.0.3, 1.0.4, …),
+        // which is how the app knows that an update is newer.
+        val buildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionCode = buildNumber
+        versionName = "1.0.$buildNumber"
 
         ndk {
             // Phones (64-bit and 32-bit ARM) + the Android Studio emulator (x86_64).

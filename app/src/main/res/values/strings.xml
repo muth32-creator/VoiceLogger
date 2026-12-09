@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">VoiceLogger</string>
+    <string name="call_access_label">VoiceLogger call recording (experimental)</string>
+    <string name="call_access_description">Lets VoiceLogger keep the microphone on during phone calls, so your calls are recorded and transcribed. It does not read the screen or anything you type.</string>
 </resources>

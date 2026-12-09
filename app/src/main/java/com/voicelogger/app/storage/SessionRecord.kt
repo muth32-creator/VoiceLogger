@@ -38,7 +38,13 @@ data class SessionRecord(
     val progress: Int = 0,        // 0–100 while RUNNING
     val lines: List<TranscriptLine> = emptyList(),
     val error: String? = null,
+    /** KIND_VOICE (normal recording) or KIND_CALL (phone call). */
+    val kind: String = KIND_VOICE,
+    /** For calls: who it was with, e.g. "John (98765 43210)", if known. */
+    val title: String? = null,
 ) {
+    val isCall: Boolean get() = kind == KIND_CALL
+
     /** "Recording ended" minus "Recording started", as shown in the .txt file. */
     val durationMs: Long get() = (endMs - voiceStartMs).coerceAtLeast(0)
 
@@ -62,12 +68,17 @@ data class SessionRecord(
         put("status", status.name)
         put("progress", progress)
         put("error", error ?: JSONObject.NULL)
+        put("kind", kind)
+        put("title", title ?: JSONObject.NULL)
         put("lines", JSONArray().apply {
             lines.forEach { put(JSONObject().put("o", it.offsetMs).put("e", it.endMs).put("t", it.text)) }
         })
     }
 
     companion object {
+        const val KIND_VOICE = "voice"
+        const val KIND_CALL = "call"
+
         fun fromJson(o: JSONObject): SessionRecord {
             val arr = o.optJSONArray("lines") ?: JSONArray()
             val lines = (0 until arr.length()).map { i ->
@@ -88,6 +99,8 @@ data class SessionRecord(
                 progress = o.optInt("progress", 0),
                 lines = lines,
                 error = if (o.isNull("error")) null else o.optString("error"),
+                kind = o.optString("kind", KIND_VOICE),
+                title = if (o.isNull("title")) null else o.optString("title"),
             )
         }
     }

@@ -74,6 +74,12 @@ class VoiceSessionEngine(
     /** Called every time a silent chunk is thrown away. */
     var onChunkDiscarded: (() -> Unit)? = null
 
+    /**
+     * While true (during a recorded phone call), silence does not end the session:
+     * the whole call stays in one file. The caller ends it with [finishNow].
+     */
+    var holdOpen: Boolean = false
+
     var config: Config = config
         set(value) {
             field = value
@@ -161,7 +167,7 @@ class VoiceSessionEngine(
             State.RECORDING_SESSION -> {
                 sink.writeAudio(frame, 0, length)
                 if (voice) lastVoiceEndSample = totalSamples   // reset the silence timer
-                if (totalSamples - lastVoiceEndSample >= chunkLengthSamples()) {
+                if (!holdOpen && totalSamples - lastVoiceEndSample >= chunkLengthSamples()) {
                     endSession(EndReason.SILENCE)
                 }
             }
