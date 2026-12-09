@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Folders whose files may be shared with other apps (Share button). -->
+<paths>
+    <external-path name="documents" path="Documents/" />
+    <external-files-path name="app_files" path="." />
+</paths>

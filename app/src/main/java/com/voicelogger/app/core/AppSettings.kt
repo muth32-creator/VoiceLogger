@@ -1,0 +1,89 @@
+package com.voicelogger.app.core
+
+import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** Everything the user can change on the Settings screen. */
+data class Settings(
+    /** Chunk length while listening AND the silence that ends a recording (seconds). */
+    val silenceSeconds: Int = 30,
+    /** Voice detection sensitivity, 0 (strict) … 100 (very sensitive). */
+    val sensitivity: Int = 50,
+    /** Speech must last this long in a row to count as voice (milliseconds). */
+    val minSpeechMs: Int = 300,
+    /** Speech-to-text language/model code, see SpeechModels. */
+    val language: String = "en-us",
+    /** Keep at least this much storage free (MB). */
+    val storageLimitMb: Int = 500,
+    /** Delete the oldest recordings automatically when storage is low. */
+    val autoDeleteOldest: Boolean = true,
+    /** Offer to resume listening after the phone restarts. */
+    val autoStartOnBoot: Boolean = false,
+    /** Internal: was the recorder running (used after reboot / crash). */
+    val wasRunning: Boolean = false,
+    /** Internal: the battery-optimisation explanation was shown once. */
+    val batteryTipShown: Boolean = false,
+) {
+    /**
+     * Converts the 0–100 sensitivity slider into the Silero probability threshold.
+     * 50 → 0.50 (Silero's recommended default), 0 → 0.80 (strict), 100 → 0.20 (sensitive).
+     */
+    val vadThreshold: Float
+        get() = (0.8f - 0.006f * sensitivity).coerceIn(0.15f, 0.9f)
+}
+
+/**
+ * Stores [Settings] in SharedPreferences and publishes changes as a StateFlow,
+ * so the screens and the recorder see new values immediately.
+ */
+class AppSettings private constructor(context: Context) {
+
+    private val prefs = context.getSharedPreferences("voicelogger_settings", Context.MODE_PRIVATE)
+    private val state = MutableStateFlow(read())
+
+    val flow: StateFlow<Settings> = state.asStateFlow()
+    val current: Settings get() = state.value
+
+    @Synchronized
+    fun update(change: (Settings) -> Settings) {
+        val newValue = change(state.value)
+        prefs.edit()
+            .putInt("silenceSeconds", newValue.silenceSeconds)
+            .putInt("sensitivity", newValue.sensitivity)
+            .putInt("minSpeechMs", newValue.minSpeechMs)
+            .putString("language", newValue.language)
+            .putInt("storageLimitMb", newValue.storageLimitMb)
+            .putBoolean("autoDeleteOldest", newValue.autoDeleteOldest)
+            .putBoolean("autoStartOnBoot", newValue.autoStartOnBoot)
+            .putBoolean("wasRunning", newValue.wasRunning)
+            .putBoolean("batteryTipShown", newValue.batteryTipShown)
+            .apply()
+        state.value = newValue
+    }
+
+    private fun read(): Settings {
+        val d = Settings()
+        return Settings(
+            silenceSeconds = prefs.getInt("silenceSeconds", d.silenceSeconds),
+            sensitivity = prefs.getInt("sensitivity", d.sensitivity),
+            minSpeechMs = prefs.getInt("minSpeechMs", d.minSpeechMs),
+            language = prefs.getString("language", d.language) ?: d.language,
+            storageLimitMb = prefs.getInt("storageLimitMb", d.storageLimitMb),
+            autoDeleteOldest = prefs.getBoolean("autoDeleteOldest", d.autoDeleteOldest),
+            autoStartOnBoot = prefs.getBoolean("autoStartOnBoot", d.autoStartOnBoot),
+            wasRunning = prefs.getBoolean("wasRunning", d.wasRunning),
+            batteryTipShown = prefs.getBoolean("batteryTipShown", d.batteryTipShown),
+        )
+    }
+
+    companion object {
+        @Volatile private var instance: AppSettings? = null
+
+        fun get(context: Context): AppSettings =
+            instance ?: synchronized(this) {
+                instance ?: AppSettings(context.applicationContext).also { instance = it }
+            }
+    }
+}

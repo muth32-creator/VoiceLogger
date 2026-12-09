@@ -1,0 +1,32 @@
+package com.voicelogger.app
+
+import android.app.Application
+import com.voicelogger.app.core.Notifications
+import com.voicelogger.app.storage.SessionIndex
+import com.voicelogger.app.storage.StorageGuard
+import com.voicelogger.app.transcription.SpeechModels
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+/**
+ * Runs once when the app process starts (before any screen or service).
+ */
+class VoiceLoggerApp : Application() {
+
+    /** For background jobs that must outlive a screen (e.g. model downloads). */
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    override fun onCreate() {
+        super.onCreate()
+        Notifications.createChannels(this)
+        appScope.launch(Dispatchers.IO) {
+            SessionIndex.get(this@VoiceLoggerApp).dropMissingFiles()
+            // A model bundled in app/src/main/assets/models/ is unpacked on first start.
+            SpeechModels.all.forEach { SpeechModels.ensureReady(this@VoiceLoggerApp, it.code) }
+            SpeechModels.refreshInstalled(this@VoiceLoggerApp)
+            StorageGuard.refresh(this@VoiceLoggerApp)
+        }
+    }
+}
