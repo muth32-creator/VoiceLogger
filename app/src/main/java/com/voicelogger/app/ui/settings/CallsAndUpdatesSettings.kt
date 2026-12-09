@@ -15,7 +15,6 @@ import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -35,7 +34,6 @@ import com.voicelogger.app.core.Updater
 import com.voicelogger.app.ui.components.SectionCard
 import com.voicelogger.app.ui.theme.RecordingRed
 import com.voicelogger.app.ui.theme.SuccessGreen
-import com.voicelogger.app.ui.theme.VoiceAmber
 import java.io.File
 
 /** What the "Phone calls" and "Updates" cards need. */
@@ -43,8 +41,6 @@ data class CallsUpdatesState(
     val importCalls: Boolean,
     val callPermissionGranted: Boolean,
     val callScanResult: String?,
-    val micDuringCalls: Boolean,
-    val accessibilityEnabled: Boolean,
     val versionName: String,
     val update: Updater.State,
     val installNeedsPermission: Boolean,
@@ -53,8 +49,6 @@ data class CallsUpdatesState(
 class CallsUpdatesActions(
     val setImportCalls: (Boolean) -> Unit,
     val scanCallsNow: () -> Unit,
-    val setMicDuringCalls: (Boolean) -> Unit,
-    val openAccessibilitySettings: () -> Unit,
     val openAppInfo: () -> Unit,
     val checkForUpdates: () -> Unit,
     val downloadUpdate: (Updater.UpdateInfo) -> Unit,
@@ -67,7 +61,6 @@ class CallsUpdatesActions(
 @Composable
 fun PhoneCallsCard(state: CallsUpdatesState, actions: CallsUpdatesActions) {
     SectionCard {
-        // ── Option 1: the reliable way ──
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Add calls recorded by your Phone app", style = MaterialTheme.typography.titleSmall)
@@ -104,56 +97,13 @@ fun PhoneCallsCard(state: CallsUpdatesState, actions: CallsUpdatesActions) {
             TextButton(onClick = actions.openAppInfo) { Text("Open app settings") }
         }
 
-        HorizontalDivider(Modifier.padding(vertical = 14.dp), color = MaterialTheme.colorScheme.outlineVariant)
-
-        // ── Option 2: experimental ──
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Record calls with the microphone (experimental)", style = MaterialTheme.typography.titleSmall)
-                Text(
-                    "For phones whose Phone app can't record calls. Instead of pausing, VoiceLogger keeps " +
-                        "recording during the call, and the whole call becomes one file. Usually only your " +
-                        "voice is captured, unless the speaker is on. Some phones block it and give silence.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            Switch(checked = state.micDuringCalls, onCheckedChange = actions.setMicDuringCalls)
-        }
-        if (state.micDuringCalls) {
-            Spacer(Modifier.height(8.dp))
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp)),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Icon(
-                    if (state.accessibilityEnabled) Icons.Rounded.CheckCircle else Icons.Rounded.Warning,
-                    null,
-                    tint = if (state.accessibilityEnabled) SuccessGreen else VoiceAmber,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    if (state.accessibilityEnabled) {
-                        "Ready: \"VoiceLogger call recording\" is switched on in Accessibility."
-                    } else {
-                        "One more step: switch on \"VoiceLogger call recording\" in Accessibility settings. " +
-                            "If it is greyed out, first open App info › ⋮ (top right) › Allow restricted settings."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            if (!state.accessibilityEnabled) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = actions.openAccessibilitySettings) { Text("Accessibility settings") }
-                    TextButton(onClick = actions.openAppInfo) { Text("App info") }
-                }
-            }
-        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Android doesn't let ordinary apps record call audio themselves, so this uses the recordings " +
+                "your Phone app makes. Google's own Phone app keeps its recordings private, so those can't be added.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Spacer(Modifier.height(10.dp))
         Text(
             "Recording calls without telling the other person can be illegal where you live.",

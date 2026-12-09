@@ -239,18 +239,17 @@ the limit higher than your free space.
 
 ## Phone calls
 
-Android has blocked ordinary apps from recording call audio since Android 10, so VoiceLogger offers two ways (Settings › Phone calls):
+Android has blocked ordinary apps from recording call audio since Android 10, so VoiceLogger uses the recordings
+your phone's own Phone app makes (Settings › Phone calls › **Add calls recorded by your Phone app**):
 
-1. **Add calls recorded by your Phone app (recommended).** Turn on call recording in your phone's own dialer
-   (Samsung, Xiaomi/Redmi/POCO, OnePlus, Realme, Oppo, Vivo/iQOO and others have it). Then switch this option on
-   and allow "Music and audio". VoiceLogger copies each new call recording into `Documents/VoiceLogger/<day>/` as
-   `2026-12-09_07-39-15_call.m4a` (real start time), writes the transcript and the daily-log line, and shows it with a 📞 label.
-   It checks 15 s after every call and whenever you open the app. *(Google's own Phone app keeps its recordings
-   private, so they can't be added.)*
-2. **Record calls with the microphone (experimental).** For phones without a built-in recorder. VoiceLogger keeps the
-   microphone on during calls instead of pausing, and the whole call becomes one file. It needs the accessibility
-   switch "VoiceLogger call recording" (if it is greyed out: App info › ⋮ › **Allow restricted settings** first).
-   Usually only your own voice is captured unless the speaker is on, and some phones give silence.
+Turn on call recording in your phone's dialer (Samsung, Xiaomi/Redmi/POCO, OnePlus, Realme, Oppo, Vivo/iQOO and others
+have it). Then switch the option on and allow "Music and audio". VoiceLogger copies each new call recording into
+`Documents/VoiceLogger/<day>/` as `2026-12-09_07-39-15_call.m4a` (real start time), writes the transcript and the daily-log
+line, and shows it with a 📞 label. It checks 15 s after every call and whenever you open the app. *(Google's own Phone app
+keeps its recordings private, so they can't be added.)*
+
+Note: an accessibility-based "record with the microphone" mode is deliberately **not** included. In India, Google Play
+Protect blocks sideloaded apps that request Accessibility, so it would stop the app from installing and updating.
 
 Recording a call without telling the other person can be illegal where you live.
 

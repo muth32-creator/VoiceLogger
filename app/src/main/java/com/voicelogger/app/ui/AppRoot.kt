@@ -35,7 +35,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.voicelogger.app.VoiceLoggerApp
-import com.voicelogger.app.calls.CallAccessService
 import com.voicelogger.app.calls.CallImporter
 import com.voicelogger.app.core.AppSettings
 import com.voicelogger.app.core.Updater
@@ -101,7 +100,6 @@ fun AppRoot(resumeRequest: Int) {
     var showBatteryDialog by remember { mutableStateOf(false) }
     var startAfterPermission by remember { mutableStateOf(false) }
     var callPermission by remember { mutableStateOf(CallImporter.hasPermission(context)) }
-    var accessibilityOn by remember { mutableStateOf(CallAccessService.isEnabled(context)) }
     var installNeedsPermission by remember { mutableStateOf(false) }
 
     fun refreshSystemState() {
@@ -114,7 +112,6 @@ fun AppRoot(resumeRequest: Int) {
         SpeechModels.refreshInstalled(context)
         index.dropMissingFiles()
         callPermission = CallImporter.hasPermission(context)
-        accessibilityOn = CallAccessService.isEnabled(context)
         installNeedsPermission = !context.packageManager.canRequestPackageInstalls()
         // New call recordings from the Phone app?
         if (appSettings.current.importCallRecordings && callPermission) CallImporter.scheduleScan(context)
@@ -294,8 +291,6 @@ fun AppRoot(resumeRequest: Int) {
                             importCalls = settings.importCallRecordings,
                             callPermissionGranted = callPermission,
                             callScanResult = callScanResult,
-                            micDuringCalls = settings.recordCallsWithMic,
-                            accessibilityEnabled = accessibilityOn,
                             versionName = version,
                             update = updateState,
                             installNeedsPermission = installNeedsPermission,
@@ -314,13 +309,6 @@ fun AppRoot(resumeRequest: Int) {
                                 }
                             },
                             scanCallsNow = { CallImporter.scheduleScan(context) },
-                            setMicDuringCalls = { on ->
-                                appSettings.update { it.copy(recordCallsWithMic = on) }
-                                if (on && !CallAccessService.isEnabled(context)) {
-                                    SystemActions.openAccessibilitySettings(context)
-                                }
-                            },
-                            openAccessibilitySettings = { SystemActions.openAccessibilitySettings(context) },
                             openAppInfo = { SystemActions.openAppSettings(context) },
                             checkForUpdates = { Updater.check(context, app.appScope) },
                             downloadUpdate = { info -> Updater.download(context, app.appScope, info) },

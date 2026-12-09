@@ -62,10 +62,6 @@ object SystemActions {
         )
     }
 
-    fun openAccessibilitySettings(context: Context) {
-        tryStart(context, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-    }
-
     fun openNotificationSettings(context: Context) {
         val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
             .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)

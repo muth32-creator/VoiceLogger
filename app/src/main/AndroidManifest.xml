@@ -70,20 +70,6 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
-        <!-- EXPERIMENTAL call recording with the microphone (off unless you switch it on). -->
-        <service
-            android:name=".calls.CallAccessService"
-            android:exported="true"
-            android:label="@string/call_access_label"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/call_access_service" />
-        </service>
-
         <!-- Runs after a phone restart, and after the app updates itself. -->
         <receiver
             android:name=".boot.BootReceiver"

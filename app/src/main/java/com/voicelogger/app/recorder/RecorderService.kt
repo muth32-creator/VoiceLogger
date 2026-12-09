@@ -20,7 +20,6 @@ import android.os.SystemClock
 import android.util.Log
 import com.voicelogger.app.audio.AudioConfig
 import com.voicelogger.app.audio.SileroVad
-import com.voicelogger.app.calls.CallAccessService
 import com.voicelogger.app.calls.CallImporter
 import com.voicelogger.app.core.AppSettings
 import com.voicelogger.app.core.Notifications
@@ -178,14 +177,11 @@ class RecorderService : Service() {
                         // A call started or ended: calls always get their own file.
                         lastInCall = inCall
                         engine.finishNow(VoiceSessionEngine.EndReason.PHONE_CALL)
-                        val micMode = inCall && micDuringCalls()
-                        writer.markAsCall = micMode
-                        engine.holdOpen = micMode // the whole call stays in one file
                         // The Phone app saves its own call recording when the call ends.
                         if (!inCall) CallImporter.scheduleScan(this, 15_000)
                     }
-                    if (inCall && !micDuringCalls()) {
-                        // Normal mode: save the current session and free the microphone for the call.
+                    if (inCall) {
+                        // Save the current session and free the microphone for the call.
                         if (!pausedForCall) {
                             pausedForCall = true
                             record?.release()
@@ -389,10 +385,6 @@ class RecorderService : Service() {
         val rms = sqrt(sum / frame.size)
         return (20 * log10(rms / 32768.0 + 1e-9)).toFloat().coerceIn(-90f, 0f)
     }
-
-    /** Experimental mode: keep recording during calls (needs the accessibility switch). */
-    private fun micDuringCalls(): Boolean =
-        AppSettings.get(this).current.recordCallsWithMic && CallAccessService.isEnabled(this)
 
     private fun hasMicPermission(): Boolean =
         checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
