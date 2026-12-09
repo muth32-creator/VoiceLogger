@@ -24,7 +24,9 @@ jobs:
       - name: Install Android 17 SDK
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37" "build-tools;36.0.0" "platform-tools"
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$SDKM" --list 2>/dev/null | grep -o "platforms;android-37[^ ]*" | sort -u || true
+          "$SDKM" "platforms;android-37.0" "build-tools;36.0.0" "platform-tools"
 
       - name: Build the APK
         run: |
