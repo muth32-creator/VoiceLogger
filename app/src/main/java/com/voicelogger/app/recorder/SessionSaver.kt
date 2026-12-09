@@ -13,6 +13,7 @@ import com.voicelogger.app.storage.StoragePaths
 import com.voicelogger.app.storage.TextFiles
 import com.voicelogger.app.storage.TranscriptStatus
 import com.voicelogger.app.transcription.TranscriptionWorker
+import com.voicelogger.app.transcription.Transcribers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -147,7 +148,7 @@ class SessionSaver private constructor(private val app: Context) {
             voiceStartMs = voiceStartMs,
             endMs = session.audioStartWallMs + AudioConfig.samplesToMs(keepSamples),
             sizeBytes = audioFile.length(),
-            language = settings.language,
+            language = Transcribers.currentKey(app, settings),
             status = TranscriptStatus.PENDING,
             kind = if (session.isCall) SessionRecord.KIND_CALL else SessionRecord.KIND_VOICE,
             title = if (session.isCall) "recorded with the microphone" else null,

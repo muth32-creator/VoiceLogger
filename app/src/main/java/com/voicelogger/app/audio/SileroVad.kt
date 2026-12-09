@@ -59,6 +59,17 @@ class SileroVad(context: Context) : Closeable {
         for (i in 0 until AudioConfig.FRAME_SAMPLES) {
             input[CONTEXT + i] = frame[i] / 32768f
         }
+        return runModel()
+    }
+
+    /** Same as [process] for audio that is already float (-1…1). */
+    fun processFloat(frame: FloatArray): Float {
+        System.arraycopy(input, AudioConfig.FRAME_SAMPLES, input, 0, CONTEXT)
+        System.arraycopy(frame, 0, input, CONTEXT, AudioConfig.FRAME_SAMPLES)
+        return runModel()
+    }
+
+    private fun runModel(): Float {
 
         val inputTensor = OnnxTensor.createTensor(
             env, FloatBuffer.wrap(input), longArrayOf(1, input.size.toLong())

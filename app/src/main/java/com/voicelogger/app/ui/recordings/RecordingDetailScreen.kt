@@ -60,7 +60,7 @@ import androidx.compose.ui.unit.dp
 import com.voicelogger.app.core.Formats
 import com.voicelogger.app.storage.SessionRecord
 import com.voicelogger.app.storage.TranscriptStatus
-import com.voicelogger.app.transcription.SpeechModels
+import com.voicelogger.app.transcription.Transcribers
 import com.voicelogger.app.ui.components.InfoChip
 import com.voicelogger.app.ui.components.SectionCard
 import com.voicelogger.app.ui.theme.RecordingRed
@@ -142,7 +142,7 @@ fun RecordingDetailScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     InfoChip("Duration ${Formats.durationLong(record.durationMs)}")
                     InfoChip(Formats.bytes(record.sizeBytes))
-                    InfoChip(SpeechModels.byCode(record.language).label)
+                    InfoChip(Transcribers.label(record.language))
                 }
             }
 
@@ -204,8 +204,8 @@ fun RecordingDetailScreen(
                             Icon(Icons.Rounded.Translate, null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.width(12.dp))
                             Text(
-                                "No offline speech model is installed for ${SpeechModels.byCode(record.language).label}. " +
-                                    "Install one and this recording is transcribed automatically.",
+                                "The speech-to-text model (${Transcribers.label(record.language)}) isn't downloaded yet. " +
+                                    "Download it in Settings and this recording is transcribed automatically.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 modifier = Modifier.weight(1f),
                             )

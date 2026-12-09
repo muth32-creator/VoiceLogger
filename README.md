@@ -6,7 +6,9 @@ Every conversation becomes **one .m4a file** plus a **.txt transcript with the r
 
 - Kotlin + Jetpack Compose (Material 3, light & dark theme)
 - Voice detection: **Silero VAD v6** (neural network, on the phone; not a volume meter)
-- Speech-to-text: **Vosk**, fully offline, runs in the background (WorkManager)
+- Speech-to-text: **Whisper AI** (OpenAI Whisper via whisper.cpp) running **on the phone**: proper sentences with punctuation,
+  English, Tamil and 90+ other languages, optional translation to English. **Vosk** stays available as a light fallback.
+  Runs in the background (WorkManager), nothing is uploaded.
 - Min Android 8.0 (API 26), targets Android 17 (API 37)
 
 **Install on your phone:** open <https://github.com/muth32-creator/VoiceLogger/releases/download/latest/VoiceLogger.apk>
@@ -21,7 +23,7 @@ on the phone, tap the file, then **Install**. Later versions arrive inside the a
 3. [Prepare your phone](#3-prepare-your-phone)
 4. [Build and install](#4-build-and-install)
 5. [First start on the phone](#5-first-start-on-the-phone)
-6. [The speech-to-text model (download & add)](#6-the-speech-to-text-model)
+6. [Speech-to-text: Whisper AI (and Vosk)](#6-speech-to-text-whisper-ai-and-vosk)
 7. [Where your files are](#7-where-your-files-are)
 8. [How the recording loop works](#8-how-the-recording-loop-works)
 9. [How to test](#9-how-to-test)
@@ -87,41 +89,61 @@ on the phone, tap the file, then **Install**. Later versions arrive inside the a
 
 While listening you'll see a permanent notification and (Android 12+) a green microphone dot. That is normal and required by Android.
 
-## 6. The speech-to-text model
+## 6. Speech-to-text: Whisper AI (and Vosk)
 
-Transcription is 100 % offline with a **Vosk** model (about 40 MB). The model is downloaded once.
+Every saved recording is turned into text **on the phone** (no internet, no account, free). Choose the engine in
+**Settings › Speech-to-text (AI, offline)**.
 
-### Option A — download inside the app (easiest)
+### Whisper AI (default, recommended)
 
-**Settings › Speech-to-text (offline)** → select a language → **Download**.
+OpenAI's Whisper speech-recognition AI, running on the phone through [whisper.cpp](https://github.com/ggml-org/whisper.cpp).
+It writes real sentences with punctuation and capital letters, understands English (all accents), **Tamil**, Hindi and
+90+ other languages, and can **translate** everything into English.
+
+1. **Settings › Speech-to-text** → *Whisper AI* → pick a model → **Download** (once, Wi-Fi recommended):
+
+| Model | Download | Good for |
+|---|---|---|
+| Base | 60 MB | Fastest. Good English; Tamil is weak |
+| **Small** (recommended) | 190 MB | Much more accurate; Tamil usable |
+| Large-v3 Turbo | 574 MB | Best quality and best for Tamil, but slow; needs a fast phone with 6 GB+ RAM. Can't translate |
+
+2. **Spoken language:** *Auto-detect* (works when people switch languages), *English* or *Tamil* (pick one if detection
+   guesses wrong).
+3. **Translate to English:** Tamil (or any language) speech is written as English text. Use Base or Small for this.
+4. **Only while charging:** transcribe only on the charger. Whisper works the processor hard, so this saves battery.
+
+How it works: the voice detector (Silero) first cuts out only the parts with speech, packs them into pieces of up to
+28 seconds, and Whisper writes them down. Every line still gets the real clock time it was spoken. Long recordings
+continue where they stopped if Android pauses the job.
+
+**Phones:** Whisper needs a 64-bit phone from about 2018 or newer (processor with the ARMv8.2 "dot product" feature:
+Snapdragon 845+, most Dimensity/Helio G-series, Exynos 9820+, Tensor, Kirin 980+…). On older phones the option is greyed
+out and the app uses Vosk.
+
+**Speed (rough):** with Small, a minute of speech takes about 20–60 s on a mid-range phone; Base is about 3× faster,
+Turbo several times slower. Only the speech is processed, so a quiet day transcribes quickly.
+
+**Redo old recordings:** open a recording › **⋮ › Transcribe again** uses the current settings (e.g. after switching to
+Whisper, choosing Tamil or turning translation on).
+
+### Vosk (small & fast fallback)
+
+Very light (about 40 MB), English only, no punctuation. Choose *Vosk* in Settings, pick a language, then:
+
+- **Download** inside the app:
 
 | Language in the app | Model file | Size |
 |---|---|---|
 | English (India) — *recommended for Indian accents* | `vosk-model-small-en-in-0.4.zip` | 36 MB |
 | English (US) | `vosk-model-small-en-us-0.15.zip` | 40 MB |
 
-When the download finishes, every recording that was waiting is transcribed automatically.
+- or **Import .zip:** download the zip from <https://alphacephei.com/vosk/models> in the phone's browser (don't unzip it),
+  then **Import .zip** and pick it in *Downloads*.
+- or build it into the app: unzip `vosk-model-small-en-us-0.15.zip` on your PC, rename the folder to `en-us` (or `en-in`)
+  and put it so that `app/src/main/assets/models/en-us/am/final.mdl` exists. The app unpacks it on first start.
 
-### Option B — import a zip you downloaded yourself
-
-1. On the phone, open <https://alphacephei.com/vosk/models> in the browser.
-2. Download `vosk-model-small-en-in-0.4.zip` (or `vosk-model-small-en-us-0.15.zip`). **Do not unzip it.**
-3. In VoiceLogger: **Settings › Speech-to-text** → select the language → **Import .zip** → pick the file in *Downloads*.
-
-### Option C — build the model into the app (no internet on the phone at all)
-
-1. On your PC, download and unzip `vosk-model-small-en-us-0.15.zip`.
-2. Rename the folder `vosk-model-small-en-us-0.15` to `en-us` (or `en-in` for the Indian model).
-3. Put it into the project so that this file exists:
-   `app/src/main/assets/models/en-us/am/final.mdl`
-4. Run the app again. On first start, the app unpacks the model by itself.
-
-### About Tamil
-
-Vosk does **not** have a Tamil model (its Indian languages are English-India, Hindi, Telugu and Gujarati). Tamil is listed
-in Settings so you can **Import .zip** a Vosk-compatible Tamil model if one becomes available. Real Tamil transcription would need
-a different engine (for example whisper.cpp with a multilingual model). That needs extra native C++ build steps, and small on-phone
-models are not very accurate for Tamil.
+When a model finishes downloading, every recording that was waiting is transcribed automatically.
 
 ## 7. Where your files are
 
@@ -218,8 +240,12 @@ silence countdown.
 
 Tip: to test faster, temporarily set **Settings › Chunk / silence length** to 10 s (then use 5 s and 15 s pauses).
 
-**Automatic tests on your PC:** in Android Studio, open `app/src/test/java/com/voicelogger/app/recorder/VoiceSessionEngineTest.kt`,
-right-click it › **Run**. It checks all three cases plus the 2 s pre-roll, ignored clicks and the Stop button.
+**Automatic tests on your PC:** in Android Studio, right-click `app/src/test/java` › **Run 'Tests in java'**.
+- `VoiceSessionEngineTest` checks all three cases plus the 2 s pre-roll, ignored clicks and the Stop button.
+- `SpeechBatcherTest` checks how speech is cut out and packed for Whisper, and that every line keeps its real time.
+- `ResamplerTest` checks the conversion of any recording to 16 kHz for the AI.
+- `WhisperSelfTest` runs the real Whisper AI on a real voice recording. It runs automatically on GitHub before every new
+  APK is published (GitHub builds the engine for a PC and downloads a model); on your PC it is skipped.
 
 **More things to try:** start a phone call (status: *Paused for a call*), press Stop during a conversation (it is saved),
 restart the phone with "Resume after phone restart" ON. To see the low-storage warning, turn **auto-delete OFF first**, then set
@@ -232,7 +258,12 @@ the limit higher than your free space.
 | Chunk / silence length | 30 s | Chunk length while listening, and how much silence ends a conversation |
 | Sensitivity | 50 (Balanced) | Maps to the Silero threshold: 0 → 0.80 (strict) … 50 → 0.50 … 100 → 0.20 (sensitive) |
 | Minimum speech length | 300 ms | Speech shorter than this is ignored (clicks, taps, bangs) |
-| Language | English (US) | Which offline model transcribes. Choose English (India) for Indian accents |
+| Speech-to-text engine | Whisper AI | Whisper AI (accurate, punctuation, Tamil, translation) or Vosk (light, English only) |
+| Whisper model | Small | Base (fast) / Small (recommended) / Large-v3 Turbo (best, slow) |
+| Spoken language | Auto-detect | Auto-detect, English or Tamil |
+| Translate to English | OFF | Writes any language as English text |
+| Only while charging | OFF | Transcribe only on the charger (saves battery) |
+| Vosk language | English (US) | Choose English (India) for Indian accents |
 | Keep at least this much free | 500 MB | Below this, you get a warning |
 | Auto-delete oldest recordings | ON | Deletes the oldest recordings until enough space is free (never the newest) |
 | Resume after phone restart | OFF | After a reboot, shows a notification; one tap resumes listening |
@@ -269,9 +300,10 @@ Recording a call without telling the other person can be illegal where you live.
   after a restart (privacy rule), so the app shows a "Tap to resume listening" notification.
 - **Battery:** keeping the microphone and the detector running all day uses noticeably more battery. For true 24-hour use,
   keep the phone on a charger.
-- **Transcripts** from the small offline models are good for clear speech close to the phone. They have no punctuation and make
-  mistakes with distant or overlapping voices. Transcription runs after saving, in the background (roughly a few minutes per
-  hour of speech, depending on the phone).
+- **Transcripts** are best for clear speech close to the phone. Whisper (Small) is much better than Vosk, but distant,
+  overlapping or very noisy voices still cause mistakes, and Tamil is clearly weaker than English (Large-v3 Turbo helps).
+  Transcription runs after saving, in the background, and uses a lot of processor power: on battery it warms the phone.
+  Turn on **Only while charging** if that bothers you.
 - **Privacy & law:** recording people without their knowledge can be illegal where you live. Tell the people around you.
   Nothing is uploaded: detection and transcription both run on the phone (internet is only used once to download the model).
 
@@ -285,8 +317,11 @@ Recording a call without telling the other person can be illegal where you live.
 | Phone not shown in the device list | Use a data cable (not charge-only), accept the USB-debugging prompt, try another USB port |
 | *INSTALL_FAILED_USER_RESTRICTED* (Xiaomi) | Developer options › turn on **Install via USB** |
 | Listening stops after some time with the screen off | Battery optimisation OFF + phone-maker steps in section 5 |
-| Model download fails | Use **Import .zip** (section 6, option B) |
-| Transcript says "No words were recognised" | Speak closer, try **English (India)**, or raise Sensitivity |
+| Model download fails | Check the internet and tap **Download** again: it continues where it stopped. For Vosk you can also **Import .zip** |
+| Whisper AI is greyed out | The phone's processor is too old for Whisper (section 6). Use Vosk |
+| Transcripts take very long | Choose the Base model, turn off Turbo, or leave the phone on the charger |
+| Tamil comes out wrong or in English | Set **Spoken language: Tamil** (not Auto-detect), turn off Translate, try Large-v3 Turbo, then **Transcribe again** |
+| Transcript says "No words were recognised" | Speak closer or raise Sensitivity; with Vosk try **English (India)** |
 | "The microphone is not available" | Another app (call, recorder, camera) is using it. Close it and press Start again |
 
 To see the app's internal messages: **View › Tool Windows › Logcat**, filter by `VoiceLogger` or `RecorderService`.
@@ -301,7 +336,7 @@ VoiceLogger/
 ├── gradlew, gradlew.bat           Gradle launcher (command-line builds)
 ├── gradle/wrapper/                Gradle 9.4.1 download settings
 └── app/
-    ├── build.gradle.kts           SDK versions, ALL dependencies (Compose, WorkManager, ONNX Runtime, Vosk)
+    ├── build.gradle.kts           SDK/NDK versions, C++ build, ALL dependencies (Compose, WorkManager, ONNX Runtime, Vosk)
     ├── proguard-rules.pro         Keep-rules if you enable code shrinking
     └── src/
         ├── main/
@@ -319,7 +354,8 @@ VoiceLogger/
         │       │   ├── SpeechGate.kt      "≥ 300 ms of speech in a row" rule (+ hysteresis)
         │       │   ├── PcmRingBuffer.kt   Remembers the last seconds of audio (pre-roll)
         │       │   ├── AacEncoder.kt      PCM → .m4a (Android MediaCodec + MediaMuxer)
-        │       │   └── AudioDecoder.kt    .m4a → PCM (for transcription)
+        │       │   ├── AudioDecoder.kt    .m4a → PCM (for transcription)
+        │       │   └── Resampler.kt       Any sample rate → 16 kHz for the AI
         │       ├── recorder/
         │       │   ├── VoiceSessionEngine.kt   ★ The state machine (LISTENING → … → SAVING)
         │       │   ├── SessionChunkWriter.kt   Writes kept audio as 30 s chunk files in the cache
@@ -335,8 +371,14 @@ VoiceLogger/
         │       │   ├── TextFiles.kt            The .txt transcript and the daily log
         │       │   └── StorageGuard.kt         Low-storage warning + auto-delete oldest
         │       ├── transcription/
-        │       │   ├── SpeechModels.kt         Model list, download, import .zip, bundled assets
-        │       │   ├── VoskTranscriber.kt      Offline speech-to-text with word times
+        │       │   ├── Transcribers.kt         Which engine/model/language a recording uses
+        │       │   ├── WhisperModels.kt        Whisper model list, resumable download, "can this phone run it?"
+        │       │   ├── WhisperLib.kt           Kotlin side of the C++ bridge to whisper.cpp
+        │       │   ├── WhisperPipeline.kt      Speech parts → Whisper → lines with real times (plain Kotlin)
+        │       │   ├── SpeechBatcher.kt        Packs only the speech into ≤ 28 s pieces, remembers where it came from
+        │       │   ├── WhisperTranscriber.kt   Decodes the .m4a, runs Silero + the pipeline
+        │       │   ├── SpeechModels.kt         Vosk model list, download, import .zip, bundled assets
+        │       │   ├── VoskTranscriber.kt      Vosk speech-to-text with word times
         │       │   ├── LineGrouper.kt          Words → timed lines
         │       │   └── TranscriptionWorker.kt  WorkManager job (resumes after interruptions)
         │       ├── boot/BootReceiver.kt        After reboot: restart (Android 8–10) or "tap to resume" (11+)
@@ -349,7 +391,10 @@ VoiceLogger/
         │           ├── settings/SettingsScreen.kt
         │           ├── components/Components.kt Shared cards, meters, pills
         │           └── theme/                  Colours and fonts
-        └── test/java/com/voicelogger/app/recorder/VoiceSessionEngineTest.kt   Tests for the loop
+        ├── main/cpp/
+        │   ├── CMakeLists.txt          Downloads whisper.cpp v1.9.6 and builds it (64-bit ARM, optimised)
+        │   └── whisper_jni.cpp         C++ bridge between Kotlin and whisper.cpp
+        └── test/java/com/voicelogger/app/   Tests: the loop, the speech batcher, the resampler, Whisper on real speech
 ```
 
 **Libraries used** (from `app/build.gradle.kts`):
@@ -361,11 +406,14 @@ VoiceLogger/
 | core-ktx / activity-compose / lifecycle-runtime-compose | 1.16.0 / 1.10.1 / 2.8.7 | AndroidX basics |
 | work-runtime-ktx | 2.10.1 | Background transcription |
 | onnxruntime-android | 1.22.0 | Runs Silero VAD |
-| vosk-android + jna | 0.3.75 + 5.18.1 | Offline speech-to-text |
+| vosk-android + jna | 0.3.75 + 5.18.1 | Offline speech-to-text (light fallback) |
+| whisper.cpp (built from source, NDK r28c) | 1.9.6 | Whisper AI speech-to-text |
 
 ## 14. Credits & licences
 
 - **Silero VAD** — <https://github.com/snakers4/silero-vad> — MIT licence (model file included as `assets/silero_vad.onnx`)
 - **Vosk** — <https://alphacephei.com/vosk> — Apache 2.0 (models: Apache 2.0)
+- **whisper.cpp** — <https://github.com/ggml-org/whisper.cpp> — MIT licence
+- **OpenAI Whisper** models — <https://github.com/openai/whisper> — MIT licence (downloaded from the whisper.cpp page on Hugging Face)
 - **ONNX Runtime** — MIT licence
 - **JNA** — Apache 2.0 / LGPL 2.1

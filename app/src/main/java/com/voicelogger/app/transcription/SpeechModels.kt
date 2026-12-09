@@ -3,6 +3,7 @@ package com.voicelogger.app.transcription
 import android.content.Context
 import android.content.res.AssetManager
 import android.net.Uri
+import com.voicelogger.app.core.AppSettings
 import com.voicelogger.app.storage.SessionIndex
 import com.voicelogger.app.storage.TextFiles
 import com.voicelogger.app.storage.TranscriptStatus
@@ -123,7 +124,7 @@ object SpeechModels {
                 }
                 setJob(model.code, Job(1f, running = false))
                 refreshInstalled(app)
-                requeueWaiting(app, model.code)
+                requeueWaiting(app)
             } catch (e: Exception) {
                 setJob(model.code, Job(0f, running = false, error = e.message ?: "Download failed"))
             }
@@ -146,7 +147,7 @@ object SpeechModels {
                 }
                 setJob(code, Job(1f, running = false))
                 refreshInstalled(app)
-                requeueWaiting(app, code)
+                requeueWaiting(app)
             } catch (e: Exception) {
                 setJob(code, Job(0f, running = false, error = e.message ?: "Import failed"))
             }
@@ -155,11 +156,16 @@ object SpeechModels {
 
     private fun setJob(code: String, job: Job) = jobs.update { it + (code to job) }
 
-    /** Recordings that were waiting for a model get transcribed now. */
-    private fun requeueWaiting(context: Context, code: String) {
+    /**
+     * Recordings that were waiting for a model get transcribed now (with the
+     * engine and language currently chosen in Settings).
+     */
+    fun requeueWaiting(context: Context) {
+        val key = Transcribers.currentKey(context, AppSettings.get(context).current)
+        if (!Transcribers.isModelReady(context, key)) return
         val index = SessionIndex.get(context)
         index.all.value.filter { it.status == TranscriptStatus.NO_MODEL }.forEach { record ->
-            index.update(record.id) { it.copy(language = code, status = TranscriptStatus.PENDING) }
+            index.update(record.id) { it.copy(language = key, status = TranscriptStatus.PENDING) }
                 ?.let { TextFiles.writeTranscript(context, it) }
             TranscriptionWorker.enqueue(context, record.id)
         }

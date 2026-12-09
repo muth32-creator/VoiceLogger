@@ -33,7 +33,22 @@ data class Settings(
     val recordCallsWithMic: Boolean = false,
     /** Internal: when the app last checked GitHub for a new version. */
     val lastUpdateCheckMs: Long = 0L,
+    /** Speech-to-text engine: ENGINE_WHISPER (AI, best) or ENGINE_VOSK (small, fast). */
+    val engine: String = ENGINE_WHISPER,
+    /** Whisper model: "base", "small" or "turbo". */
+    val whisperModel: String = "small",
+    /** Whisper language: "auto", "en" or "ta". */
+    val whisperLanguage: String = "auto",
+    /** Whisper: write English text whatever language was spoken. */
+    val whisperTranslate: Boolean = false,
+    /** Run speech-to-text only while the phone is charging (saves battery). */
+    val transcribeOnlyWhileCharging: Boolean = false,
 ) {
+    companion object {
+        const val ENGINE_WHISPER = "whisper"
+        const val ENGINE_VOSK = "vosk"
+    }
+
     /**
      * Converts the 0–100 sensitivity slider into the Silero probability threshold.
      * 50 → 0.50 (Silero's recommended default), 0 → 0.80 (strict), 100 → 0.20 (sensitive).
@@ -71,6 +86,11 @@ class AppSettings private constructor(context: Context) {
             .putLong("callImportSinceMs", newValue.callImportSinceMs)
             .putBoolean("recordCallsWithMic", newValue.recordCallsWithMic)
             .putLong("lastUpdateCheckMs", newValue.lastUpdateCheckMs)
+            .putString("engine", newValue.engine)
+            .putString("whisperModel", newValue.whisperModel)
+            .putString("whisperLanguage", newValue.whisperLanguage)
+            .putBoolean("whisperTranslate", newValue.whisperTranslate)
+            .putBoolean("transcribeOnlyWhileCharging", newValue.transcribeOnlyWhileCharging)
             .apply()
         state.value = newValue
     }
@@ -91,6 +111,11 @@ class AppSettings private constructor(context: Context) {
             callImportSinceMs = prefs.getLong("callImportSinceMs", d.callImportSinceMs),
             recordCallsWithMic = prefs.getBoolean("recordCallsWithMic", d.recordCallsWithMic),
             lastUpdateCheckMs = prefs.getLong("lastUpdateCheckMs", d.lastUpdateCheckMs),
+            engine = prefs.getString("engine", d.engine) ?: d.engine,
+            whisperModel = prefs.getString("whisperModel", d.whisperModel) ?: d.whisperModel,
+            whisperLanguage = prefs.getString("whisperLanguage", d.whisperLanguage) ?: d.whisperLanguage,
+            whisperTranslate = prefs.getBoolean("whisperTranslate", d.whisperTranslate),
+            transcribeOnlyWhileCharging = prefs.getBoolean("transcribeOnlyWhileCharging", d.transcribeOnlyWhileCharging),
         )
     }
 

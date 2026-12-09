@@ -45,6 +45,7 @@ import com.voicelogger.app.core.Formats
 import com.voicelogger.app.core.Settings
 import com.voicelogger.app.transcription.SpeechModel
 import com.voicelogger.app.transcription.SpeechModels
+import com.voicelogger.app.transcription.WhisperModel
 import com.voicelogger.app.ui.components.SectionCard
 import com.voicelogger.app.ui.components.SectionLabel
 import com.voicelogger.app.ui.theme.RecordingRed
@@ -54,6 +55,9 @@ import com.voicelogger.app.ui.theme.VoiceAmber
 /** Everything the Settings screen shows. */
 data class SettingsUiState(
     val settings: Settings,
+    val whisperSupported: Boolean,
+    val whisperInstalled: Set<String>,
+    val whisperJobs: Map<String, SpeechModels.Job>,
     val installedModels: Set<String>,
     val modelJobs: Map<String, SpeechModels.Job>,
     val modelSizes: Map<String, Long>,
@@ -71,6 +75,8 @@ class SettingsActions(
     val download: (SpeechModel) -> Unit,
     val importZip: (String) -> Unit,
     val removeModel: (String) -> Unit,
+    val downloadWhisper: (WhisperModel) -> Unit,
+    val removeWhisper: (String) -> Unit,
     val transcribeWaiting: () -> Unit,
     val fixBattery: () -> Unit,
     val openPhoneMakerTips: () -> Unit,
@@ -150,38 +156,8 @@ fun SettingsScreen(
         }
 
         // ── Speech-to-text ──
-        item { SectionLabel("Speech-to-text (offline)") }
-        item {
-            SectionCard {
-                Text(
-                    "Language",
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                Spacer(Modifier.height(4.dp))
-                SpeechModels.all.forEach { model ->
-                    LanguageRow(
-                        model = model,
-                        selected = s.language == model.code,
-                        installed = model.code in state.installedModels,
-                        onSelect = { actions.update { it.copy(language = model.code) } },
-                    )
-                }
-                HorizontalDivider(Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                ModelPanel(
-                    model = SpeechModels.byCode(s.language),
-                    installed = s.language in state.installedModels,
-                    job = state.modelJobs[s.language],
-                    sizeOnDisk = state.modelSizes[s.language] ?: 0L,
-                    actions = actions,
-                )
-                if (state.waitingTranscripts > 0) {
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedButton(onClick = actions.transcribeWaiting, modifier = Modifier.fillMaxWidth()) {
-                        Text("Transcribe ${state.waitingTranscripts} waiting recording(s)")
-                    }
-                }
-            }
-        }
+        item { SectionLabel("Speech-to-text (AI, offline)") }
+        item { SpeechToTextCard(state, actions) }
 
         // ── Phone calls ──
         item { SectionLabel("Phone calls") }
@@ -324,7 +300,7 @@ private fun SliderSetting(
 }
 
 @Composable
-private fun SwitchRow(title: String, description: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun SwitchRow(title: String, description: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
@@ -336,7 +312,7 @@ private fun SwitchRow(title: String, description: String, checked: Boolean, onCh
 }
 
 @Composable
-private fun LanguageRow(model: SpeechModel, selected: Boolean, installed: Boolean, onSelect: () -> Unit) {
+internal fun LanguageRow(model: SpeechModel, selected: Boolean, installed: Boolean, onSelect: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -366,7 +342,7 @@ private fun LanguageRow(model: SpeechModel, selected: Boolean, installed: Boolea
 }
 
 @Composable
-private fun ModelPanel(
+internal fun ModelPanel(
     model: SpeechModel,
     installed: Boolean,
     job: SpeechModels.Job?,

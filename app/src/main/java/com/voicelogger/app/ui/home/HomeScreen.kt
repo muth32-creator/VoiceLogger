@@ -67,7 +67,10 @@ data class HomeState(
     val storage: StorageGuard.Status,
     val usingFallbackFolder: Boolean,
     val modelInstalled: Boolean,
+    /** e.g. "Whisper AI · Small · Auto-detect" */
     val languageLabel: String,
+    /** Download size of that model, e.g. "190 MB". */
+    val modelSizeLabel: String = "",
     val notificationsAllowed: Boolean,
     val batteryUnrestricted: Boolean,
     val micDenied: Boolean,
@@ -198,9 +201,9 @@ fun HomeScreen(
             item {
                 Banner(
                     icon = Icons.Rounded.Translate,
-                    title = "No speech-to-text model yet",
-                    text = "Recordings are saved, but transcripts need the offline ${state.languageLabel} model " +
-                        "(about 40 MB, one-time download).",
+                    title = "Download the speech-to-text AI",
+                    text = "Recordings are saved, but turning speech into text needs the offline model " +
+                        "(${state.languageLabel}, ${state.modelSizeLabel}, one-time download).",
                     color = MaterialTheme.colorScheme.primary,
                     actionLabel = "Get the model",
                     onAction = onOpenSettings,

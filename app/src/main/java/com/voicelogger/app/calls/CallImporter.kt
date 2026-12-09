@@ -18,6 +18,7 @@ import com.voicelogger.app.storage.StoragePaths
 import com.voicelogger.app.storage.TextFiles
 import com.voicelogger.app.storage.TranscriptStatus
 import com.voicelogger.app.transcription.TranscriptionWorker
+import com.voicelogger.app.transcription.Transcribers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -191,7 +192,7 @@ object CallImporter {
             voiceStartMs = start,
             endMs = start + length,
             sizeBytes = target.length(),
-            language = settings.language,
+            language = Transcribers.currentKey(context, settings),
             status = TranscriptStatus.PENDING,
             kind = SessionRecord.KIND_CALL,
             title = titleFrom(displayName),

@@ -1,5 +1,6 @@
 # Builds VoiceLogger.apk on GitHub's servers every time the code changes,
-# and publishes it on the repository's "Releases" page, ready to tap & install.
+# tests it (including the Whisper AI on a real voice recording), and publishes it
+# on the repository's "Releases" page, ready to tap & install.
 name: Build APK
 
 on:
@@ -21,18 +22,56 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Install Android 17 SDK
+      - name: Install Android 17 SDK, NDK and CMake
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          "$SDKM" --list 2>/dev/null | grep -o "platforms;android-37[^ ]*" | sort -u || true
-          "$SDKM" "platforms;android-37.0" "build-tools;36.0.0" "platform-tools"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-37.0" "build-tools;36.0.0" "platform-tools" \
+                  "ndk;28.2.13676358" "cmake;3.22.1" > /dev/null
+          ls "$ANDROID_HOME/ndk"
 
-      - name: Build the APK
+      # ── Whisper AI self-test, part 1: build the engine for this PC and get a model ──
+      - name: Build the Whisper engine for the self-test
+        run: |
+          cmake -S app/src/main/cpp -B build-host -DCMAKE_BUILD_TYPE=Release > /dev/null
+          cmake --build build-host --target whisper_jni -j4 > /dev/null
+          ls -la build-host/libwhisper_jni.so build-host/_deps/whisper-src/samples/jfk.wav
+
+      - name: Cache the test model
+        uses: actions/cache@v4
+        with:
+          path: test-models
+          key: whisper-ggml-base-q5_1-v1
+
+      - name: Download the Base model (the same file the app downloads)
+        run: |
+          mkdir -p test-models
+          BASE=https://huggingface.co/ggerganov/whisper.cpp/resolve/main
+          [ -s test-models/ggml-base-q5_1.bin ] || curl -fsSL --retry 5 -o test-models/ggml-base-q5_1.bin "$BASE/ggml-base-q5_1.bin"
+          ls -la test-models
+          # The bigger models aren't downloaded here, just checked that they exist.
+          for f in ggml-small-q5_1.bin ggml-large-v3-turbo-q5_0.bin; do
+            curl -fsSIL --retry 3 -o /dev/null -w "$f: HTTP %{http_code}\n" "$BASE/$f"
+          done
+
+      # ── build + all tests ──
+      - name: Build the APK and run the tests
+        env:
+          WHISPER_LIB_DIR: ${{ github.workspace }}/build-host
+          WHISPER_MODEL: ${{ github.workspace }}/test-models/ggml-base-q5_1.bin
+          WHISPER_WAV: ${{ github.workspace }}/build-host/_deps/whisper-src/samples/jfk.wav
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace
-          cp app/build/outputs/apk/debug/app-debug.apk VoiceLogger.apk
+          ./gradlew assembleRelease testDebugUnitTest --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk VoiceLogger.apk
+          unzip -l VoiceLogger.apk | grep "lib/arm64-v8a/"
+
+      - name: Test report (if something failed)
+        if: failure()
+        run: |
+          for f in app/build/test-results/testDebugUnitTest/*.xml; do
+            grep -l "<failure" "$f" > /dev/null 2>&1 && sed -n '1,200p' "$f"
+          done || true
 
       - name: Write version.json (read by the app's "Check for updates")
         run: |

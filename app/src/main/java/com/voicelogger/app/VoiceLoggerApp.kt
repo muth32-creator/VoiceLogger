@@ -5,6 +5,7 @@ import com.voicelogger.app.core.Notifications
 import com.voicelogger.app.storage.SessionIndex
 import com.voicelogger.app.storage.StorageGuard
 import com.voicelogger.app.transcription.SpeechModels
+import com.voicelogger.app.transcription.WhisperModels
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -26,6 +27,8 @@ class VoiceLoggerApp : Application() {
             // A model bundled in app/src/main/assets/models/ is unpacked on first start.
             SpeechModels.all.forEach { SpeechModels.ensureReady(this@VoiceLoggerApp, it.code) }
             SpeechModels.refreshInstalled(this@VoiceLoggerApp)
+            WhisperModels.refreshInstalled(this@VoiceLoggerApp)
+            WhisperModels.cleanUpOldPartials(this@VoiceLoggerApp)
             StorageGuard.refresh(this@VoiceLoggerApp)
         }
     }

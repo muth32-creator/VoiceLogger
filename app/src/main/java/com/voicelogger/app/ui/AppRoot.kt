@@ -45,7 +45,10 @@ import com.voicelogger.app.storage.StorageGuard
 import com.voicelogger.app.storage.StoragePaths
 import com.voicelogger.app.storage.TranscriptStatus
 import com.voicelogger.app.transcription.SpeechModels
+import com.voicelogger.app.transcription.Transcribers
 import com.voicelogger.app.transcription.TranscriptionWorker
+import com.voicelogger.app.transcription.WhisperKey
+import com.voicelogger.app.transcription.WhisperModels
 import com.voicelogger.app.ui.home.HomeScreen
 import com.voicelogger.app.ui.home.HomeState
 import com.voicelogger.app.ui.recordings.RecordingDetailScreen
@@ -80,6 +83,9 @@ fun AppRoot(resumeRequest: Int) {
     val storage by StorageGuard.status.collectAsStateWithLifecycle()
     val installedModels by SpeechModels.installedCodes.collectAsStateWithLifecycle()
     val modelJobs by SpeechModels.jobStates.collectAsStateWithLifecycle()
+    val whisperInstalled by WhisperModels.installedIds.collectAsStateWithLifecycle()
+    val whisperJobs by WhisperModels.jobStates.collectAsStateWithLifecycle()
+    val whisperSupported = remember { WhisperModels.isSupported(context) }
     val updateState by Updater.status.collectAsStateWithLifecycle()
     val callScanResult by CallImporter.lastResult.collectAsStateWithLifecycle()
 
@@ -110,6 +116,7 @@ fun AppRoot(resumeRequest: Int) {
         folderPath = StoragePaths.displayPath(context)
         StorageGuard.refresh(context)
         SpeechModels.refreshInstalled(context)
+        WhisperModels.refreshInstalled(context)
         index.dropMissingFiles()
         callPermission = CallImporter.hasPermission(context)
         installNeedsPermission = !context.packageManager.canRequestPackageInstalls()
@@ -188,13 +195,21 @@ fun AppRoot(resumeRequest: Int) {
                 index.delete(context, openRecord)
                 openId = null
             },
-            onRetranscribe = { TranscriptionWorker.retranscribe(context, openRecord.id, settings.language) },
+            onRetranscribe = { TranscriptionWorker.retranscribe(context, openRecord.id) },
             onOpenSettings = {
                 openId = null
                 tab = TAB_SETTINGS
             },
         )
         return
+    }
+
+    // Which speech-to-text engine new recordings use, and is its model on the phone?
+    val sttKey = Transcribers.currentKey(context, settings)
+    val sttReady = if (Transcribers.isWhisper(sttKey)) {
+        WhisperKey.parse(sttKey).model in whisperInstalled
+    } else {
+        sttKey in installedModels
     }
 
     // ── main tabs ──
@@ -235,8 +250,13 @@ fun AppRoot(resumeRequest: Int) {
                             records = records,
                             storage = storage,
                             usingFallbackFolder = usingFallback,
-                            modelInstalled = settings.language in installedModels,
-                            languageLabel = SpeechModels.byCode(settings.language).label,
+                            modelInstalled = sttReady,
+                            languageLabel = Transcribers.label(sttKey),
+                            modelSizeLabel = if (Transcribers.isWhisper(sttKey)) {
+                                "${WhisperModels.byId(WhisperKey.parse(sttKey).model).sizeMb} MB"
+                            } else {
+                                "about 40 MB"
+                            },
                             notificationsAllowed = notificationsGranted,
                             batteryUnrestricted = batteryOk,
                             micDenied = micAsked && !micGranted,
@@ -261,6 +281,9 @@ fun AppRoot(resumeRequest: Int) {
                     else -> SettingsScreen(
                         state = SettingsUiState(
                             settings = settings,
+                            whisperSupported = whisperSupported,
+                            whisperInstalled = whisperInstalled,
+                            whisperJobs = whisperJobs,
                             installedModels = installedModels,
                             modelJobs = modelJobs,
                             modelSizes = modelSizes,
@@ -274,7 +297,19 @@ fun AppRoot(resumeRequest: Int) {
                             version = version,
                         ),
                         actions = SettingsActions(
-                            update = { change -> appSettings.update(change) },
+                            update = { change ->
+                                val before = appSettings.current
+                                appSettings.update(change)
+                                val after = appSettings.current
+                                if (after.transcribeOnlyWhileCharging != before.transcribeOnlyWhileCharging) {
+                                    TranscriptionWorker.restartQueue(context)
+                                }
+                                // Switched to a model that is already downloaded? Recordings that were
+                                // waiting for a model are transcribed with it now.
+                                if (Transcribers.currentKey(context, after) != Transcribers.currentKey(context, before)) {
+                                    SpeechModels.requeueWaiting(context)
+                                }
+                            },
                             download = { model -> SpeechModels.download(context, app.appScope, model) },
                             importZip = { code ->
                                 importCode = code
@@ -283,7 +318,9 @@ fun AppRoot(resumeRequest: Int) {
                                 )
                             },
                             removeModel = { code -> SpeechModels.remove(context, code) },
-                            transcribeWaiting = { TranscriptionWorker.enqueueAllWaiting(context, settings.language) },
+                            downloadWhisper = { model -> WhisperModels.download(context, app.appScope, model) },
+                            removeWhisper = { id -> WhisperModels.remove(context, id) },
+                            transcribeWaiting = { TranscriptionWorker.enqueueAllWaiting(context) },
                             fixBattery = { SystemActions.requestIgnoreBatteryOptimizations(context) },
                             openPhoneMakerTips = { SystemActions.openUrl(context, "https://dontkillmyapp.com") },
                         ),

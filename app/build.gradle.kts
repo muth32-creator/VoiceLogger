@@ -6,6 +6,7 @@ plugins {
 android {
     namespace = "com.voicelogger.app"
     compileSdk = 37 // Android 17
+    ndkVersion = "28.2.13676358" // NDK r28c: compiles the Whisper AI engine (C++)
 
     defaultConfig {
         applicationId = "com.voicelogger.app"
@@ -20,6 +21,24 @@ android {
         ndk {
             // Phones (64-bit and 32-bit ARM) + the Android Studio emulator (x86_64).
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        }
+
+        externalNativeBuild {
+            cmake {
+                // Whisper AI is only built for 64-bit ARM phones: it is far too slow on
+                // older 32-bit phones (those use the Vosk engine instead).
+                abiFilters += listOf("arm64-v8a")
+                targets += listOf("whisper_jni")
+                arguments += listOf("-DANDROID_STL=c++_static")
+            }
+        }
+    }
+
+    // Builds app/src/main/cpp (whisper.cpp + the small JNI bridge) with CMake.
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
         }
     }
 
@@ -38,6 +57,27 @@ android {
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Same key as before, so the faster "release" APK installs as an update.
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+
+    lint {
+        // Lint warnings shouldn't stop the automatic build on GitHub.
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+
+    testOptions {
+        unitTests.all {
+            // The Whisper self-test (WhisperSelfTest.kt) runs only when GitHub passes these in.
+            it.systemProperty("whisper.lib.dir", System.getenv("WHISPER_LIB_DIR") ?: "")
+            it.systemProperty("whisper.model", System.getenv("WHISPER_MODEL") ?: "")
+            it.systemProperty("whisper.wav", System.getenv("WHISPER_WAV") ?: "")
+            System.getenv("WHISPER_LIB_DIR")?.let { dir -> it.systemProperty("java.library.path", dir) }
+            // Show what Whisper heard in the GitHub build log.
+            it.testLogging.showStandardStreams = true
+            it.testLogging.events("passed", "skipped", "failed")
         }
     }
 
